@@ -52,7 +52,6 @@
         "production": {
           "type": "integer",
           "minimum": -5,
-          "maximum": 20,
           "description": "Resource production amount. Negative values are only valid for Mega Credit."
         },
         "isMegaCredit": {

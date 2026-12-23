@@ -11,11 +11,12 @@
 		2D0117603002DF8000A820F7 /* GameReducer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D0117553002DF8000A820F7 /* GameReducer.swift */; };
 		2D0117613002DF8000A820F7 /* GameModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D0117543002DF8000A820F7 /* GameModel.swift */; };
 		2D0117623002DF8000A820F7 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D0117533002DF8000A820F7 /* ContentView.swift */; };
+		2D0117663002DF9500A820F7 /* teraformingmars2App.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D0117633002DF9500A820F7 /* teraformingmars2App.swift */; };
 		C0D3A0010000000000000001 /* GameViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0D3A0020000000000000001 /* GameViewModel.swift */; };
 		C0D3A0030000000000000001 /* AppViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0D3A0040000000000000001 /* AppViews.swift */; };
-		C0D3A0070000000000000001 /* MultiplayerClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0D3A0080000000000000001 /* MultiplayerClient.swift */; };
 		C0D3A0060000000000000001 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = C0D3A0050000000000000001 /* PrivacyInfo.xcprivacy */; };
-		2D0117663002DF9500A820F7 /* teraformingmars2App.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D0117633002DF9500A820F7 /* teraformingmars2App.swift */; };
+		C0D3A0070000000000000001 /* MultiplayerClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0D3A0080000000000000001 /* MultiplayerClient.swift */; };
+		C0D3A0090000000000000001 /* ServerProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0D3A00A0000000000000001 /* ServerProfile.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -36,18 +37,19 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
-		146C722B2DB1445600A58C80 /* teraformingmars2.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = teraformingmars2.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		146C722B2DB1445600A58C80 /* RedPlanetCompanion.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = RedPlanetCompanion.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		146C72382DB1445800A58C80 /* teraformingmars2Tests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = teraformingmars2Tests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		146C72422DB1445800A58C80 /* teraformingmars2UITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = teraformingmars2UITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		2D0117523002DF8000A820F7 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		2D0117533002DF8000A820F7 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		2D0117543002DF8000A820F7 /* GameModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameModel.swift; sourceTree = "<group>"; };
+		2D0117553002DF8000A820F7 /* GameReducer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameReducer.swift; sourceTree = "<group>"; };
+		2D0117633002DF9500A820F7 /* teraformingmars2App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = teraformingmars2App.swift; sourceTree = "<group>"; };
 		C0D3A0020000000000000001 /* GameViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameViewModel.swift; sourceTree = "<group>"; };
 		C0D3A0040000000000000001 /* AppViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppViews.swift; sourceTree = "<group>"; };
 		C0D3A0050000000000000001 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		C0D3A0080000000000000001 /* MultiplayerClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MultiplayerClient.swift; sourceTree = "<group>"; };
-		2D0117543002DF8000A820F7 /* GameModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameModel.swift; sourceTree = "<group>"; };
-		2D0117553002DF8000A820F7 /* GameReducer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameReducer.swift; sourceTree = "<group>"; };
-		2D0117633002DF9500A820F7 /* teraformingmars2App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = teraformingmars2App.swift; sourceTree = "<group>"; };
+		C0D3A00A0000000000000001 /* ServerProfile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerProfile.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -96,6 +98,7 @@
 				C0D3A0020000000000000001 /* GameViewModel.swift */,
 				C0D3A0040000000000000001 /* AppViews.swift */,
 				C0D3A0080000000000000001 /* MultiplayerClient.swift */,
+				C0D3A00A0000000000000001 /* ServerProfile.swift */,
 				C0D3A0050000000000000001 /* PrivacyInfo.xcprivacy */,
 				2D0117563002DF8000A820F7 /* Domain */,
 				2D0117633002DF9500A820F7 /* teraformingmars2App.swift */,
@@ -108,7 +111,7 @@
 		146C722C2DB1445600A58C80 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				146C722B2DB1445600A58C80 /* teraformingmars2.app */,
+				146C722B2DB1445600A58C80 /* RedPlanetCompanion.app */,
 				146C72382DB1445800A58C80 /* teraformingmars2Tests.xctest */,
 				146C72422DB1445800A58C80 /* teraformingmars2UITests.xctest */,
 			);
@@ -143,7 +146,7 @@
 			packageProductDependencies = (
 			);
 			productName = teraformingmars2;
-			productReference = 146C722B2DB1445600A58C80 /* teraformingmars2.app */;
+			productReference = 146C722B2DB1445600A58C80 /* RedPlanetCompanion.app */;
 			productType = "com.apple.product-type.application";
 		};
 		146C72372DB1445800A58C80 /* teraformingmars2Tests */ = {
@@ -274,6 +277,7 @@
 				C0D3A0010000000000000001 /* GameViewModel.swift in Sources */,
 				C0D3A0030000000000000001 /* AppViews.swift in Sources */,
 				C0D3A0070000000000000001 /* MultiplayerClient.swift in Sources */,
+				C0D3A0090000000000000001 /* ServerProfile.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -438,6 +442,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 44CTC49RLP;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Info.plist;
@@ -447,8 +452,8 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = hoshino.teraformingmars2;
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = com.pfio.gameboard;
+				PRODUCT_NAME = RedPlanetCompanion;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -462,6 +467,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 44CTC49RLP;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Info.plist;
@@ -471,8 +477,8 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = hoshino.teraformingmars2;
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = com.pfio.gameboard;
+				PRODUCT_NAME = RedPlanetCompanion;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -488,12 +494,12 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = hoshino.teraformingmars2Tests;
+				PRODUCT_BUNDLE_IDENTIFIER = hoshino.redplanetcompanionTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/teraformingmars2.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/teraformingmars2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/RedPlanetCompanion.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/RedPlanetCompanion";
 			};
 			name = Debug;
 		};
@@ -506,12 +512,12 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = hoshino.teraformingmars2Tests;
+				PRODUCT_BUNDLE_IDENTIFIER = hoshino.redplanetcompanionTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/teraformingmars2.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/teraformingmars2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/RedPlanetCompanion.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/RedPlanetCompanion";
 			};
 			name = Release;
 		};
@@ -523,7 +529,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = hoshino.teraformingmars2UITests;
+				PRODUCT_BUNDLE_IDENTIFIER = hoshino.redplanetcompanionUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_VERSION = 5.0;
@@ -540,7 +546,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = hoshino.teraformingmars2UITests;
+				PRODUCT_BUNDLE_IDENTIFIER = hoshino.redplanetcompanionUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_VERSION = 5.0;

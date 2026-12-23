@@ -751,7 +751,7 @@ Leaving Client       Server       Remaining Clients
 | `expectedRevision` | Non-negative integer (≥ 0) |
 | `tr` | Integer 0–100 |
 | `amount` | Integer ≥ 0 (no upper limit for now) |
-| `production` | Integer -5–20 for MC; integer 0–20 for every other resource |
+| `production` | Integer ≥ -5 for MC; integer ≥ 0 for every other resource; no gameplay upper limit (must fit the implementation’s safe integer range) |
 
 After `runProduction`, every resulting resource `amount` remains an integer
 greater than or equal to `0`. The server clamps a negative computed result to

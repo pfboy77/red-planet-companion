@@ -19,7 +19,9 @@ func applyAdd(state: GameState, resourceName: String, delta: Int) -> GameState? 
     guard delta > 0 else { return nil }
     var resources = state.resources
     guard let index = resources.firstIndex(where: { $0.name == resourceName }) else { return nil }
-    resources[index].amount += delta
+    let (amount, overflow) = resources[index].amount.addingReportingOverflow(delta)
+    guard !overflow else { return nil }
+    resources[index].amount = amount
     return GameState(version: state.version, resources: resources, tr: state.tr)
 }
 
@@ -35,7 +37,10 @@ func applySubtract(state: GameState, resourceName: String, delta: Int) -> GameSt
 
 func validatedResourceMutation(currentAmount: Int, delta: Int, adding: Bool) -> (amount: Int, operation: String)? {
     guard delta > 0 else { return nil }
-    if adding { return (delta, "add") }
+    if adding {
+        guard !currentAmount.addingReportingOverflow(delta).overflow else { return nil }
+        return (delta, "add")
+    }
     guard delta <= currentAmount else { return nil }
     return (currentAmount - delta, "set")
 }
@@ -48,15 +53,20 @@ func applyProduction(state: GameState) -> GameState {
     if let energyIndex = resources.firstIndex(where: { $0.isEnergy }),
        let heatIndex = resources.firstIndex(where: { $0.isHeat }) {
         let energyAmount = resources[energyIndex].amount
-        resources[heatIndex].amount += energyAmount
+        let (heatAmount, overflow) = resources[heatIndex].amount.addingReportingOverflow(energyAmount)
+        guard !overflow else { return state }
+        resources[heatIndex].amount = heatAmount
         resources[energyIndex].amount = 0
     }
 
     // Production + MC based on TR
     for i in 0..<resources.count {
         let r = resources[i]
-        let productionGain = r.production + (r.isMegaCredit ? state.tr : 0)
-        resources[i].amount = max(0, resources[i].amount + productionGain)
+        let (productionGain, gainOverflow) = r.production.addingReportingOverflow(r.isMegaCredit ? state.tr : 0)
+        guard !gainOverflow else { return state }
+        let (amount, amountOverflow) = resources[i].amount.addingReportingOverflow(productionGain)
+        guard !amountOverflow else { return state }
+        resources[i].amount = max(0, amount)
     }
 
     return GameState(version: state.version, resources: resources, tr: state.tr)
@@ -88,7 +98,7 @@ func applyUpdateProduction(state: GameState, resourceName: String, newProduction
     var resources = state.resources
     guard let index = resources.firstIndex(where: { $0.name == resourceName }) else { return nil }
     let minProd = resources[index].isMegaCredit ? -5 : 0
-    let clamped = max(minProd, min(newProduction, 20))
+    let clamped = max(minProd, newProduction)
     resources[index].production = clamped
     return GameState(version: state.version, resources: resources, tr: state.tr)
 }

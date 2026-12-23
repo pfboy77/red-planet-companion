@@ -5,15 +5,30 @@ struct HomeView: View {
     var viewModel: GameViewModel
     var enterGame: () -> Void
     @State private var copiedMessage: String?
+    @State private var showingServerManager = false
+    @State private var showingAbout = false
+    @State private var confirmingForget = false
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                Text("Red Planet Companion").font(.largeTitle.bold())
+                Text("Game Board").font(.largeTitle.bold())
+                Button("アプリ情報", systemImage: "info.circle") { showingAbout = true }
+                    .accessibilityLabel("アプリ情報、プライバシーとサポート")
+                    .accessibilityIdentifier("aboutButton")
                 if viewModel.multiplayerSession != nil {
                     SessionInfoCard(viewModel: viewModel, copiedMessage: $copiedMessage, enterGame: enterGame)
+                    Button("ソロモードを開始") {
+                        viewModel.startSoloGame()
+                        if viewModel.gameMode == .solo { enterGame() }
+                    }
+                        .disabled(viewModel.isLeavingMultiplayer)
+                        .accessibilityIdentifier("startSoloButton")
                 } else {
-                    Button("ソロモードを開始") { viewModel.startSoloGame() }
+                    Button("ソロモードを開始") {
+                        viewModel.startSoloGame()
+                        if viewModel.gameMode == .solo { enterGame() }
+                    }
                         .buttonStyle(.borderedProminent)
                         .accessibilityIdentifier("startSoloButton")
 
@@ -38,21 +53,55 @@ struct HomeView: View {
         .overlay(alignment: .bottom) {
             if let copiedMessage { Text(copiedMessage).padding(10).background(.regularMaterial).clipShape(Capsule()).padding() }
         }
+        .sheet(isPresented: $showingServerManager) {
+            ServerManagerView(viewModel: viewModel)
+        }
+        .sheet(isPresented: $showingAbout) { AboutView(viewModel: viewModel) }
+        .alert("前回のサーバーに接続できません", isPresented: Bindable(viewModel).showingOfflineSoloChoice) {
+            Button("再試行") { viewModel.startSoloGame() }
+            Button("再接続情報をこの端末から削除してソロを開始", role: .destructive) { confirmingForget = true }
+            Button("キャンセル", role: .cancel) { }
+        } message: {
+            Text("再接続情報は保持されています。サーバーに接続せず、端末内の再接続情報を削除してソロを開始することもできます。")
+        }
+        .alert("再接続情報を削除しますか？", isPresented: $confirmingForget) {
+            Button("削除してソロを開始", role: .destructive) { viewModel.forgetResumeAndStartSolo() }
+            Button("キャンセル", role: .cancel) { }
+        } message: {
+            Text("選択中のサーバーの再接続情報だけを削除します。サーバー上のデータは削除されません。")
+        }
     }
 
     private var connectionForm: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("ローカルマルチプレイ").font(.title2.bold())
-            Text("同じWi-Fi上で起動したRed PlanetローカルサーバーのLANアドレスを入力します。iPhoneでは localhost は利用できません。")
+            Text("マルチプレイ").font(.title2.bold())
+            Text("登録済みの対応サーバーを選択します。LANでは ws://、インターネット公開時は wss:// を利用できます。")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
-            TextField("ws://192.168.x.x:8080/ws", text: Bindable(viewModel).serverURL)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .textContentType(.URL)
-                .keyboardType(.URL)
-                .textFieldStyle(.roundedBorder)
-                .accessibilityIdentifier("serverURLField")
+            if viewModel.serverProfiles.isEmpty {
+                ContentUnavailableView("サーバーが未登録です", systemImage: "server.rack", description: Text("サーバーを追加してからマルチプレイを開始してください"))
+            } else {
+                Picker("接続先サーバー", selection: Binding(
+                    get: { viewModel.selectedServerID },
+                    set: { if let id = $0 { viewModel.selectServerProfile(id: id) } }
+                )) {
+                    ForEach(viewModel.serverProfiles) { profile in
+                        Text(profile.name).tag(Optional(profile.id))
+                    }
+                }
+                .pickerStyle(.menu)
+                .disabled(viewModel.isMultiplayerConnected || viewModel.isConnecting || viewModel.isLeavingMultiplayer)
+                .accessibilityIdentifier("serverProfilePicker")
+                if let selected = viewModel.selectedServerProfile {
+                    Text(selected.webSocketURL)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                }
+            }
+            Button("サーバーを管理") { showingServerManager = true }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("manageServersButton")
             TextField("プレイヤー名（20文字以内）", text: Bindable(viewModel).displayName)
                 .textFieldStyle(.roundedBorder)
                 .accessibilityIdentifier("displayNameField")
@@ -61,12 +110,12 @@ struct HomeView: View {
                 }
             VStack(alignment: .leading, spacing: 8) {
                 Text("ルームを作成").font(.headline)
-                Picker("ルームモード", selection: Bindable(viewModel).roomMode) {
+                Picker("ルームモード", selection: Bindable(viewModel).createRoomMode) {
                     Text("フレンド").tag(RoomMode.friends)
                     Text("プライベート").tag(RoomMode.private)
                 }
                 .pickerStyle(.segmented)
-                Text(viewModel.roomMode == .friends
+                Text(viewModel.createRoomMode == .friends
                      ? "信頼できる同じ場所・LAN向け。追加パスワードなしで参加できます。"
                      : "再接続用の本人確認情報を端末が自動管理します。入力操作は不要です。")
                     .font(.caption)
@@ -79,17 +128,17 @@ struct HomeView: View {
             Divider()
             VStack(alignment: .leading, spacing: 8) {
                 Text("ルームへ参加").font(.headline)
-                TextField("Session ID", text: Bindable(viewModel).sessionID)
+                TextField("Session ID", text: Bindable(viewModel).joinSessionIDInput)
                     .textInputAutocapitalization(.never).textFieldStyle(.roundedBorder).accessibilityIdentifier("sessionIDField")
-                TextField("Join code", text: Bindable(viewModel).joinCode)
+                TextField("Join code", text: Bindable(viewModel).joinCodeInput)
                     .textInputAutocapitalization(.characters)
                     .autocorrectionDisabled()
                     .textFieldStyle(.roundedBorder)
                     .accessibilityIdentifier("joinCodeField")
-                    .onChange(of: viewModel.joinCode) { _, value in
+                    .onChange(of: viewModel.joinCodeInput) { _, value in
                         let normalized = value.uppercased().filter { $0.isLetter || $0.isNumber }
                         if normalized != value || normalized.count > 6 {
-                            viewModel.joinCode = String(normalized.prefix(6))
+                            viewModel.joinCodeInput = String(normalized.prefix(6))
                         }
                     }
                 Button("ルームへ参加") { viewModel.joinMultiplayerGame() }
@@ -101,6 +150,149 @@ struct HomeView: View {
                 HStack { ProgressView(); Text("サーバーへ接続中…") }
                     .font(.footnote)
                     .accessibilityIdentifier("connectionProgress")
+            }
+        }
+    }
+}
+
+struct ServerManagerView: View {
+    var viewModel: GameViewModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var editingProfileID: UUID?
+    @State private var serverName = ""
+    @State private var webSocketURL = ""
+    @State private var showingEditor = false
+    @State private var pendingDeletion: ServerProfile?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if let error = viewModel.multiplayerError {
+                    Section { Text(error).foregroundStyle(.red).accessibilityIdentifier("serverManagementError") }
+                }
+                Section("登録済みサーバー") {
+                    if viewModel.serverProfiles.isEmpty {
+                        Text("登録済みサーバーはありません")
+                            .foregroundStyle(.secondary)
+                    }
+                    ForEach(viewModel.serverProfiles) { profile in
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(profile.name).font(.headline)
+                                    Text(profile.webSocketURL).font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                if profile.id == viewModel.selectedServerID {
+                                    Label("選択中", systemImage: "checkmark.circle.fill")
+                                        .labelStyle(.titleAndIcon)
+                                        .foregroundStyle(.green)
+                                }
+                            }
+                            HStack(spacing: 8) {
+                                if profile.id != viewModel.selectedServerID {
+                                    Button("選択") { viewModel.selectServerProfile(id: profile.id) }
+                                        .buttonStyle(.bordered)
+                                }
+                                Button("編集") { beginEditing(profile) }
+                                    .buttonStyle(.bordered)
+                                Button("削除", role: .destructive) { pendingDeletion = profile }
+                                    .buttonStyle(.bordered)
+                            }
+                            .disabled(viewModel.isMultiplayerConnected || viewModel.isConnecting || viewModel.isLeavingMultiplayer)
+                        }
+                        .padding(.vertical, 4)
+                    }
+                }
+                Section {
+                    Button("サーバーを追加", systemImage: "plus") { beginAdding() }
+                        .disabled(viewModel.isMultiplayerConnected || viewModel.isConnecting || viewModel.isLeavingMultiplayer)
+                        .accessibilityIdentifier("addServerButton")
+                }
+            }
+            .navigationTitle("サーバー管理")
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("完了") { dismiss() } }
+            }
+        }
+        .sheet(isPresented: $showingEditor) {
+            ServerProfileEditorView(
+                title: editingProfileID == nil ? "サーバーを追加" : "サーバーを編集",
+                serverName: $serverName,
+                webSocketURL: $webSocketURL,
+                onSave: {
+                    let validationError = viewModel.saveServerProfile(id: editingProfileID, name: serverName, webSocketURL: webSocketURL)
+                    if validationError == nil { showingEditor = false }
+                    return validationError
+                }
+            )
+        }
+        .alert("サーバーを削除", isPresented: Binding(
+            get: { pendingDeletion != nil },
+            set: { if !$0 { pendingDeletion = nil } }
+        ), presenting: pendingDeletion) { profile in
+            Button("削除", role: .destructive) {
+                viewModel.deleteServerProfile(id: profile.id)
+                pendingDeletion = nil
+            }
+            Button("キャンセル", role: .cancel) { pendingDeletion = nil }
+        } message: { profile in
+            Text("「\(profile.name)」を削除しますか？")
+        }
+    }
+
+    private func beginAdding() {
+        editingProfileID = nil
+        serverName = ""
+        webSocketURL = ""
+        showingEditor = true
+    }
+
+    private func beginEditing(_ profile: ServerProfile) {
+        editingProfileID = profile.id
+        serverName = profile.name
+        webSocketURL = profile.webSocketURL
+        showingEditor = true
+    }
+}
+
+struct ServerProfileEditorView: View {
+    let title: String
+    @Binding var serverName: String
+    @Binding var webSocketURL: String
+    let onSave: () -> String?
+    @Environment(\.dismiss) private var dismiss
+    @State private var validationError: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("サーバー情報") {
+                    TextField("サーバー名", text: $serverName)
+                        .textContentType(.name)
+                        .accessibilityIdentifier("serverNameField")
+                    TextField("wss://mars.example.com/ws", text: $webSocketURL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .textContentType(.URL)
+                        .keyboardType(.URL)
+                        .accessibilityLabel("WebSocket URL")
+                        .accessibilityIdentifier("serverURLField")
+                    Text("ws:// と wss:// の両方を登録できます。接続確認に失敗しても保存自体は妨げません。")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                if let validationError {
+                    Section { Text(validationError).foregroundStyle(.red) }
+                }
+            }
+            .navigationTitle(title)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("キャンセル") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("保存") { validationError = onSave() }
+                        .accessibilityIdentifier("saveServerButton")
+                }
             }
         }
     }
@@ -234,7 +426,7 @@ struct ResourceCardView: View {
                 Button("＋") { viewModel.addResource(resourceNamed: resource.name, delta: viewModel.deltaValues[resource.id] ?? 0); viewModel.setDelta(uuid: resource.id, value: 0) }.accessibilityLabel("Add to \(resource.name)")
                 Button("−") { viewModel.subtractResource(resourceNamed: resource.name, delta: viewModel.deltaValues[resource.id] ?? 0); viewModel.setDelta(uuid: resource.id, value: 0) }.accessibilityLabel("Subtract from \(resource.name)")
             }.buttonStyle(.bordered).disabled(!viewModel.multiplayerControlsEnabled)
-            Stepper("産出: \(resource.production)", onIncrement: { viewModel.updateProduction(for: resource.name, production: resource.production + 1) }, onDecrement: { viewModel.updateProduction(for: resource.name, production: resource.production - 1) })
+            Stepper("産出: \(resource.production)", onIncrement: { if resource.production < Int.max { viewModel.updateProduction(for: resource.name, production: resource.production + 1) } }, onDecrement: { viewModel.updateProduction(for: resource.name, production: resource.production - 1) })
                 .disabled(!viewModel.multiplayerControlsEnabled)
         }.padding(compact ? 8 : 12).frame(maxWidth: .infinity, alignment: .leading).background(Color(.systemGray6)).clipShape(RoundedRectangle(cornerRadius: 10))
     }
@@ -270,4 +462,79 @@ struct PlayerResourceCardView: View {
             }
         }.padding().frame(maxWidth: .infinity, alignment: .leading).background(Color(.systemGray6)).clipShape(RoundedRectangle(cornerRadius: 12))
     }
+}
+
+// RELEASE BLOCKER: replace these HTTPS placeholders with published production pages.
+enum AppInformation {
+    static let PRIVACY_POLICY_URL = URL(string: "https://example.com/red-planet-companion/privacy")!
+    static let SUPPORT_URL = URL(string: "https://example.com/red-planet-companion/support")!
+    static var version: String {
+        let info = Bundle.main.infoDictionary ?? [:]
+        return "\(info["CFBundleShortVersionString"] as? String ?? "—") (\(info["CFBundleVersion"] as? String ?? "—"))"
+    }
+}
+
+struct AboutView: View {
+    var viewModel: GameViewModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var confirmingDeletion = false
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("アプリ情報") {
+                    Text("Game Board")
+                    Text("バージョン \(AppInformation.version)").accessibilityIdentifier("appVersion")
+                    Text("Game Board は非公式のゲーム補助アプリです。本アプリは、関連するボードゲームの権利者による承認、提携、後援を受けたものではありません。")
+                }
+                Section("プライバシーとサポート") {
+                    Link("プライバシーポリシー", destination: AppInformation.PRIVACY_POLICY_URL)
+                        .accessibilityLabel("プライバシーポリシーをブラウザで開く")
+                        .accessibilityIdentifier("privacyLink")
+                    Link("サポート", destination: AppInformation.SUPPORT_URL)
+                        .accessibilityLabel("サポートをブラウザで開く")
+                        .accessibilityIdentifier("supportLink")
+                }
+                Section("オープンソース・ライセンス") {
+                    Text("本プロジェクトは MIT License で提供されています。iOSアプリはAppleの標準フレームワークを使用しています。")
+                    Text(AppInformation.license).font(.caption).textSelection(.enabled)
+                }
+                Section {
+                    Button("この端末の保存データを削除", role: .destructive) { confirmingDeletion = true }
+                        .accessibilityLabel("この端末の保存データを削除、確認画面を表示")
+                        .accessibilityIdentifier("deleteLocalDataButton")
+                    if let error = viewModel.multiplayerError { Text(error).foregroundStyle(.red) }
+                } footer: {
+                    Text("ソロの状態、表示名、登録サーバー、すべての再接続情報を削除します。サーバー上のデータには影響しません。")
+                }
+            }
+            .navigationTitle("アプリ情報")
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完了") { dismiss() } } }
+            .alert("この端末の保存データを削除しますか？", isPresented: $confirmingDeletion) {
+                Button("すべての保存データを削除", role: .destructive) {
+                    if viewModel.deleteAllLocalData() { dismiss() }
+                }
+                Button("キャンセル", role: .cancel) { }
+            }
+        }
+    }
+}
+
+extension AppInformation {
+    static let license = """
+MIT License
+
+Copyright (c) 2026 Masafumi Hoshino
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
+"""
 }

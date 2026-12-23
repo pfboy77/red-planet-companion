@@ -1,7 +1,13 @@
 import React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import App from './App';
-import { CONNECTION_REPLACED_CLOSE_CODE } from './multiplayer';
+import { createInitialGameState } from './game/model';
+import {
+  CONNECTION_REPLACED_CLOSE_CODE,
+  selectedServerIdKey,
+  serverProfilesKey,
+  writeResumeCredentials,
+} from './multiplayer';
 
 beforeEach(() => {
   localStorage.clear();
@@ -50,6 +56,13 @@ function renderConnectedPrivateSession() {
   return { socket, createRequest };
 }
 
+function editSelectedServerUrl(value: string) {
+  fireEvent.click(screen.getByRole('button', { name: 'Manage servers' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Edit Local Server' }));
+  fireEvent.change(screen.getByLabelText('WebSocket URL'), { target: { value } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save server' }));
+}
+
 test('renders the canonical zero-resource initial state', () => {
   render(<App />);
   expect(screen.getByText('MC: 0')).toBeInTheDocument();
@@ -67,6 +80,21 @@ test('TR changes participate in undo and redo', () => {
   fireEvent.click(screen.getByRole('button', { name: /Undo/ }));
   expect(screen.getByText('20')).toBeInTheDocument();
 
+  fireEvent.click(screen.getByRole('button', { name: /Redo/ }));
+  expect(screen.getByText('21')).toBeInTheDocument();
+});
+
+test('overflowing production preserves saved resources and redo history', () => {
+  const state = createInitialGameState();
+  state.resources[0].amount = Number.MAX_SAFE_INTEGER;
+  localStorage.setItem('gameState', JSON.stringify(state));
+  render(<App />);
+  fireEvent.click(screen.getByRole('button', { name: 'Increase TR' }));
+  fireEvent.click(screen.getByRole('button', { name: /Undo/ }));
+  fireEvent.click(screen.getByRole('button', { name: /Production/ }));
+  expect(JSON.parse(localStorage.getItem('gameState')!)).toEqual(state);
+  expect(screen.getByRole('button', { name: /Undo/ })).toBeDisabled();
+  expect(screen.getByRole('button', { name: /Redo/ })).toBeEnabled();
   fireEvent.click(screen.getByRole('button', { name: /Redo/ }));
   expect(screen.getByText('21')).toBeInTheDocument();
 });
@@ -131,10 +159,11 @@ test('session creation authenticates the host and stores only its resume token l
     })) }));
 
     expect(connection.send).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(localStorage.getItem('multiplayerResumeCredentials')!)).toEqual({
+    expect(JSON.parse(localStorage.getItem('multiplayerResumeCredentials')!)).toEqual(expect.objectContaining({
       serverUrl: 'ws://localhost:8080/ws', sessionId: 'session-id', clientId: request.clientId, playerId: 'player-id', roomMode: 'private',
       resumeToken: '0123456789abcdef0123456789abcdef',
-    });
+      serverProfileId: expect.any(String),
+    }));
   } finally {
     global.WebSocket = originalWebSocket;
   }
@@ -273,16 +302,14 @@ test('friends mode needs no token and mutations use the bound player revision', 
   }
 });
 
-test.each(['', 'abc', 'http://example.com', 'ws://[invalid'])('invalid Server URL %p never constructs a WebSocket', value => {
+test.each(['', 'abc', 'http://example.com', 'ws://[invalid'])('invalid Server URL %p cannot be saved and never constructs a WebSocket', value => {
   const originalWebSocket = global.WebSocket;
   const constructor = jest.fn();
   global.WebSocket = constructor as unknown as typeof WebSocket;
 
   try {
     render(<App />);
-    fireEvent.change(screen.getByLabelText('Player name'), { target: { value: 'Ada' } });
-    fireEvent.change(screen.getByLabelText('Server URL'), { target: { value } });
-    fireEvent.click(screen.getByRole('button', { name: 'Create game' }));
+    editSelectedServerUrl(value);
 
     expect(constructor).not.toHaveBeenCalled();
     expect(screen.getByLabelText('Connection status')).toHaveTextContent('Disconnected');
@@ -304,12 +331,133 @@ test.each(['ws://localhost:8080/ws', 'wss://example.com/ws'])('valid Server URL 
   try {
     render(<App />);
     fireEvent.change(screen.getByLabelText('Player name'), { target: { value: 'Ada' } });
-    fireEvent.change(screen.getByLabelText('Server URL'), { target: { value } });
+    editSelectedServerUrl(value);
     fireEvent.click(screen.getByRole('button', { name: 'Create game' }));
 
     expect(constructor).toHaveBeenCalledWith(value);
     expect(screen.getByLabelText('Connection status')).toHaveTextContent('Connecting');
   } finally {
+    global.WebSocket = originalWebSocket;
+  }
+});
+
+test('server profiles can be added, selected, edited, deleted, and restored from localStorage', () => {
+  const confirm = jest.spyOn(window, 'confirm').mockReturnValue(true);
+  const first = render(<App />);
+  fireEvent.click(screen.getByRole('button', { name: 'Manage servers' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Add server' }));
+  fireEvent.change(screen.getByLabelText('Server name'), { target: { value: 'Home Server' } });
+  fireEvent.change(screen.getByLabelText('WebSocket URL'), { target: { value: 'wss://mars.example.com/ws' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save server' }));
+
+  fireEvent.click(screen.getByRole('button', { name: 'Select Home Server' }));
+  expect(screen.getByLabelText('Server')).toHaveDisplayValue('Home Server');
+  fireEvent.click(screen.getByRole('button', { name: 'Edit Home Server' }));
+  fireEvent.change(screen.getByLabelText('Server name'), { target: { value: 'Family Server' } });
+  fireEvent.change(screen.getByLabelText('WebSocket URL'), { target: { value: 'ws://192.168.1.20:8080/ws' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save server' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Delete Local Server' }));
+
+  expect(confirm).toHaveBeenCalledWith('Delete Local Server?');
+  expect(screen.queryByText('Local Server')).not.toBeInTheDocument();
+  expect(screen.getByLabelText('Server')).toHaveDisplayValue('Family Server');
+  first.unmount();
+
+  render(<App />);
+  expect(screen.getByLabelText('Server')).toHaveDisplayValue('Family Server');
+  expect(screen.getByText('ws://192.168.1.20:8080/ws')).toBeInTheDocument();
+  confirm.mockRestore();
+});
+
+test('an unreachable resume server can be switched without waiting for reconnect', () => {
+  const originalWebSocket = global.WebSocket;
+  jest.useFakeTimers();
+  global.WebSocket = LifecycleWebSocket as unknown as typeof WebSocket;
+  const timestamp = new Date().toISOString();
+  const clientId = '11111111-1111-4111-8111-111111111111';
+  const profiles = [
+    { id: 'server-a', name: 'Offline Server', webSocketURL: 'ws://offline.example/ws', createdAt: timestamp, updatedAt: timestamp },
+    { id: 'server-b', name: 'Backup Server', webSocketURL: 'ws://backup.example/ws', createdAt: timestamp, updatedAt: timestamp },
+  ];
+  localStorage.setItem(serverProfilesKey, JSON.stringify(profiles));
+  localStorage.setItem(selectedServerIdKey, profiles[0].id);
+  localStorage.setItem('multiplayerClientId', clientId);
+  writeResumeCredentials({
+    serverProfileId: profiles[0].id,
+    serverUrl: profiles[0].webSocketURL,
+    sessionId: 'offline-session',
+    clientId,
+    playerId: 'offline-player',
+    roomMode: 'private',
+    resumeToken: '0123456789abcdef0123456789abcdef',
+  });
+
+  try {
+    render(<App />);
+    expect(LifecycleWebSocket.instances).toHaveLength(1);
+    const picker = screen.getByLabelText('Server');
+    expect(picker).toBeEnabled();
+    fireEvent.change(picker, { target: { value: profiles[1].id } });
+    expect(LifecycleWebSocket.instances[0].close).toHaveBeenCalledTimes(1);
+    act(() => LifecycleWebSocket.instances[0].onopen?.());
+    expect(LifecycleWebSocket.instances[0].send).not.toHaveBeenCalled();
+    expect(picker).toHaveDisplayValue('Backup Server');
+
+    fireEvent.change(picker, { target: { value: profiles[0].id } });
+    expect(LifecycleWebSocket.instances).toHaveLength(2);
+    act(() => LifecycleWebSocket.instances[1].onclose?.({ code: 1006 }));
+    fireEvent.change(picker, { target: { value: profiles[1].id } });
+    act(() => jest.advanceTimersByTime(1000));
+
+    expect(picker).toHaveDisplayValue('Backup Server');
+    expect(screen.getByLabelText('Connection status')).toHaveTextContent('Disconnected');
+    expect(screen.getByRole('button', { name: 'Create game' })).toBeInTheDocument();
+    expect(LifecycleWebSocket.instances).toHaveLength(2);
+  } finally {
+    global.WebSocket = originalWebSocket;
+    jest.useRealTimers();
+  }
+});
+
+test('deleting the selected server activates the fallback server resume credentials', () => {
+  const originalWebSocket = global.WebSocket;
+  const confirm = jest.spyOn(window, 'confirm').mockReturnValue(true);
+  global.WebSocket = LifecycleWebSocket as unknown as typeof WebSocket;
+  const timestamp = new Date().toISOString();
+  const clientId = '22222222-2222-4222-8222-222222222222';
+  const profiles = [
+    { id: 'server-a', name: 'Old Server', webSocketURL: 'ws://old.example/ws', createdAt: timestamp, updatedAt: timestamp },
+    { id: 'server-b', name: 'Fallback Server', webSocketURL: 'ws://fallback.example/ws', createdAt: timestamp, updatedAt: timestamp },
+  ];
+  localStorage.setItem(serverProfilesKey, JSON.stringify(profiles));
+  localStorage.setItem(selectedServerIdKey, profiles[0].id);
+  localStorage.setItem('multiplayerClientId', clientId);
+  writeResumeCredentials({
+    serverProfileId: profiles[1].id,
+    serverUrl: profiles[1].webSocketURL,
+    sessionId: 'fallback-session',
+    clientId,
+    playerId: 'fallback-player',
+    roomMode: 'friends',
+  });
+
+  try {
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Manage servers' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Old Server' }));
+
+    expect(screen.getByLabelText('Server')).toHaveDisplayValue('Fallback Server');
+    expect(LifecycleWebSocket.instances).toHaveLength(1);
+    const fallbackConnection = LifecycleWebSocket.instances[0];
+    expect(fallbackConnection.url).toBe(profiles[1].webSocketURL);
+    act(() => fallbackConnection.onopen?.());
+    expect(JSON.parse(fallbackConnection.send.mock.calls[0][0])).toMatchObject({
+      type: 'resumeSession',
+      sessionId: 'fallback-session',
+      clientId,
+    });
+  } finally {
+    confirm.mockRestore();
     global.WebSocket = originalWebSocket;
   }
 });

@@ -133,8 +133,7 @@
         },
         "production": {
           "type": "integer",
-          "minimum": -5,
-          "maximum": 20
+          "minimum": -5
         }
       }
     },
@@ -151,7 +150,6 @@
         "production": {
           "type": "integer",
           "minimum": 0,
-          "maximum": 20,
           "description": "Resource production amount"
         }
       }

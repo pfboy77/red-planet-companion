@@ -3,17 +3,19 @@ import Observation
 import Security
 
 protocol ResumeTokenStore {
-    func load() -> String?
-    func save(_ token: String)
-    func remove()
+    func load(profileID: UUID?) -> String?
+    @discardableResult func save(_ token: String, profileID: UUID?) -> Bool
+    @discardableResult func remove(profileID: UUID?) -> Bool
+    @discardableResult func removeAll() -> Bool
 }
 
 final class KeychainResumeTokenStore: ResumeTokenStore {
-    private let service = "red-planet-companion.multiplayer"
-    private let account = "private-resume-token"
+    private let service: String
 
-    func load() -> String? {
-        var query = baseQuery
+    init(service: String = "red-planet-companion.multiplayer") { self.service = service }
+
+    func load(profileID: UUID?) -> String? {
+        var query = baseQuery(profileID: profileID)
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var result: CFTypeRef?
@@ -22,18 +24,36 @@ final class KeychainResumeTokenStore: ResumeTokenStore {
         return String(data: data, encoding: .utf8)
     }
 
-    func save(_ token: String) {
-        remove()
-        var query = baseQuery
-        query[kSecValueData as String] = Data(token.utf8)
-        query[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        SecItemAdd(query as CFDictionary, nil)
+    @discardableResult
+    func save(_ token: String, profileID: UUID?) -> Bool {
+        let query = baseQuery(profileID: profileID)
+        let values: [String: Any] = [kSecValueData as String: Data(token.utf8)]
+        let status = SecItemUpdate(query as CFDictionary, values as CFDictionary)
+        if status == errSecSuccess { return true }
+        guard status == errSecItemNotFound else { return false }
+        var item = query.merging(values) { _, new in new }
+        item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        return SecItemAdd(item as CFDictionary, nil) == errSecSuccess
     }
 
-    func remove() { SecItemDelete(baseQuery as CFDictionary) }
+    @discardableResult
+    func remove(profileID: UUID?) -> Bool {
+        let status = SecItemDelete(baseQuery(profileID: profileID) as CFDictionary)
+        return status == errSecSuccess || status == errSecItemNotFound
+    }
 
-    private var baseQuery: [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account]
+    @discardableResult
+    func removeAll() -> Bool {
+        let status = SecItemDelete([
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+        ] as CFDictionary)
+        return status == errSecSuccess || status == errSecItemNotFound
+    }
+
+    private func baseQuery(profileID: UUID?) -> [String: Any] {
+        let account = "private-resume-token" + (profileID.map { "." + $0.uuidString.lowercased() } ?? "")
+        return [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account]
     }
 }
 
@@ -44,9 +64,9 @@ enum GameMode: Equatable {
 }
 
 private enum PendingConnectionRequest: Equatable {
-    case create
-    case join
-    case resume
+    case create(RoomMode)
+    case join(sessionID: String, joinCode: String)
+    case resume(ServerResumeCredentials, token: String?)
 }
 
 private enum MultiplayerActionIntent {
@@ -76,6 +96,7 @@ private struct PendingMultiplayerAction {
 @Observable
 final class GameViewModel {
     private enum Keys {
+        static let resumeCredentials = "RedPlanetServerResumeCredentials"
         static let gameState = "GameStateKey"
         static let clientID = "MultiplayerClientID"
         static let serverURL = "MultiplayerServerURL"
@@ -85,6 +106,8 @@ final class GameViewModel {
         static let playerID = "MultiplayerPlayerID"
         static let roomMode = "MultiplayerRoomMode"
         static let legacyResumeToken = "MultiplayerResumeToken"
+        static let resumeServerProfileID = "MultiplayerResumeServerProfileID"
+        static let resumeServerURL = "MultiplayerResumeServerURL"
     }
 
     var localGameState: GameState
@@ -92,10 +115,15 @@ final class GameViewModel {
     var redoStack: [GameSnapshot] = []
     var deltaValues: [UUID: Int] = [:]
     var serverURL: String
+    var serverProfiles: [ServerProfile]
+    var selectedServerID: UUID?
     var displayName: String
-    var sessionID: String
-    var joinCode: String
-    var roomMode: RoomMode
+    private(set) var sessionID: String
+    private(set) var joinCode: String
+    private(set) var roomMode: RoomMode
+    var createRoomMode: RoomMode = .friends
+    var joinSessionIDInput = ""
+    var joinCodeInput = ""
     var multiplayerSession: MultiplayerSessionState?
     var multiplayerError: String?
     var isMultiplayerConnected = false
@@ -103,16 +131,20 @@ final class GameViewModel {
     var isLeavingMultiplayer = false
     var connectionState: MultiplayerConnectionState = .disconnected
     var gameMode: GameMode = .none
+    var showingOfflineSoloChoice = false
 
     @ObservationIgnored private let defaults: UserDefaults
-    private let clientID: String
+    @ObservationIgnored private let serverProfileStore: ServerProfileStore
+    private var clientID: String
     private var activePlayerID: String?
     @ObservationIgnored private let multiplayerClient: MultiplayerClient
     @ObservationIgnored private let tokenStore: ResumeTokenStore
     @ObservationIgnored private var pendingConnectionRequest: PendingConnectionRequest?
+    @ObservationIgnored private var connectionRequestInFlight: PendingConnectionRequest?
     private var pendingActions: [PendingMultiplayerAction] = []
     private var actionInFlight: PendingMultiplayerAction?
     @ObservationIgnored private var waitingForFreshSnapshot = false
+    private var savedCredentials: [ServerResumeCredentials] = []
     @ObservationIgnored private var resumeToken: String?
     @ObservationIgnored private var leaveAfterReconnect = false
     @ObservationIgnored private var leaveRequestInFlight = false
@@ -137,9 +169,18 @@ final class GameViewModel {
         }
     }
     var tr: Int { multiplayerPlayer?.tr ?? localGameState.tr }
+    var selectedServerProfile: ServerProfile? {
+        serverProfiles.first { $0.id == selectedServerID }
+    }
+    private var selectedResumeCredentials: ServerResumeCredentials? {
+        savedCredentials.first {
+            $0.serverProfileID == selectedServerID && normalizedWebSocketURL($0.serverURL) == normalizedWebSocketURL(serverURL)
+        }
+    }
     var canResumeSession: Bool {
-        guard activePlayerID?.isEmpty == false, !sessionID.isEmpty, !serverURL.isEmpty else { return false }
-        return roomMode == .friends || resumeToken?.isEmpty == false
+        guard let credentials = selectedResumeCredentials,
+              !credentials.playerID.isEmpty, !credentials.sessionID.isEmpty else { return false }
+        return credentials.roomMode == .friends || tokenStore.load(profileID: credentials.serverProfileID)?.isEmpty == false
     }
     var multiplayerControlsEnabled: Bool {
         gameMode != .multiplayer || (isMultiplayerConnected && !isLeavingMultiplayer && actionInFlight == nil && pendingActions.isEmpty)
@@ -149,22 +190,26 @@ final class GameViewModel {
 
     init(defaults: UserDefaults = .standard, multiplayerClient: MultiplayerClient? = nil, tokenStore: ResumeTokenStore? = nil, leaveAcknowledgementTimeoutNanoseconds: UInt64 = 4_000_000_000) {
         let resolvedTokenStore = tokenStore ?? KeychainResumeTokenStore()
+        let resolvedProfileStore = ServerProfileStore(defaults: defaults)
+        let registry = resolvedProfileStore.load(legacyWebSocketURL: defaults.string(forKey: Keys.serverURL))
+        let resolvedServerURL = registry.profiles.first { $0.id == registry.selectedServerID }?.webSocketURL
+            ?? defaults.string(forKey: Keys.serverURL)
+            ?? ""
         self.defaults = defaults
+        self.serverProfileStore = resolvedProfileStore
         self.multiplayerClient = multiplayerClient ?? LocalMultiplayerClient()
         self.tokenStore = resolvedTokenStore
         self.leaveAcknowledgementTimeoutNanoseconds = leaveAcknowledgementTimeoutNanoseconds
         clientID = defaults.string(forKey: Keys.clientID) ?? UUID().uuidString.lowercased()
-        serverURL = defaults.string(forKey: Keys.serverURL) ?? ""
+        serverProfiles = registry.profiles
+        selectedServerID = registry.selectedServerID
+        serverURL = resolvedServerURL
         displayName = defaults.string(forKey: Keys.displayName) ?? ""
-        sessionID = defaults.string(forKey: Keys.sessionID) ?? ""
-        joinCode = defaults.string(forKey: Keys.joinCode) ?? ""
-        activePlayerID = defaults.string(forKey: Keys.playerID)
-        roomMode = RoomMode(rawValue: defaults.string(forKey: Keys.roomMode) ?? "friends") ?? .friends
-        resumeToken = resolvedTokenStore.load() ?? defaults.string(forKey: Keys.legacyResumeToken)
-        if let resumeToken { resolvedTokenStore.save(resumeToken) }
-        defaults.removeObject(forKey: Keys.legacyResumeToken)
-        defaults.set(clientID, forKey: Keys.clientID)
-
+        sessionID = ""
+        joinCode = ""
+        activePlayerID = nil
+        roomMode = .friends
+        resumeToken = nil
         if let data = defaults.data(forKey: Keys.gameState),
            let migratedData = migrateGameState(from: data, to: gameVersion),
            let state = try? JSONDecoder().decode(GameState.self, from: migratedData) {
@@ -172,6 +217,9 @@ final class GameViewModel {
         } else {
             localGameState = createInitialState()
         }
+        defaults.set(clientID, forKey: Keys.clientID)
+        migrateResumeCredentials()
+        loadSelectedCredentials()
         self.multiplayerClient.onMessage = { [weak self] message in self?.handleMultiplayerMessage(message) }
         self.multiplayerClient.onDisconnect = { [weak self] in
             guard let self else { return }
@@ -181,6 +229,7 @@ final class GameViewModel {
             self.connectionState = self.canResumeSession ? .reconnecting : .disconnected
             self.multiplayerSession = nil
             self.pendingConnectionRequest = nil
+            self.connectionRequestInFlight = nil
             self.clearPendingActions()
             if self.isLeavingMultiplayer {
                 self.leaveAfterReconnect = self.canResumeSession
@@ -196,33 +245,41 @@ final class GameViewModel {
     }
 
     func startSoloGame() {
+        showingOfflineSoloChoice = false
         if multiplayerSession != nil || isMultiplayerConnected || canResumeSession {
             switchToSoloAfterLeave = true
             leaveMultiplayerGame()
             return
         }
+        multiplayerClient.disconnect()
+        pendingConnectionRequest = nil
+        isConnecting = false
+        connectionState = .disconnected
         multiplayerError = nil
         gameMode = .solo
     }
 
     func createMultiplayerGame() {
+        guard !isConnecting, !isLeavingMultiplayer else { return }
         guard validConnectionDetails(requireSession: false, requireDisplayName: true) else { return }
-        beginConnection(.create)
+        beginConnection(.create(createRoomMode))
     }
 
     func joinMultiplayerGame() {
+        guard !isConnecting, !isLeavingMultiplayer else { return }
         guard validConnectionDetails(requireSession: true, requireDisplayName: true) else { return }
-        joinCode = joinCode.uppercased()
-        beginConnection(.join)
+        beginConnection(.join(sessionID: joinSessionIDInput, joinCode: joinCodeInput))
     }
 
     func resumeMultiplayerGame() {
-        guard canResumeSession else {
+        guard !isConnecting else { return }
+        guard canResumeSession, let credentials = selectedResumeCredentials else {
             multiplayerError = "再接続できるルーム情報がありません。"
             return
         }
-        guard validConnectionDetails(requireSession: true, requireDisplayName: false) else { return }
-        beginConnection(.resume)
+        guard validConnectionDetails(requireSession: false, requireDisplayName: false) else { return }
+        loadSelectedCredentials()
+        beginConnection(.resume(credentials, token: tokenStore.load(profileID: credentials.serverProfileID)))
     }
 
     func leaveMultiplayerGame() {
@@ -262,6 +319,83 @@ final class GameViewModel {
         }
     }
 
+    func saveServerProfile(id: UUID?, name: String, webSocketURL: String) -> String? {
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard (1...50).contains(trimmedName.count) else { return "サーバー名は1〜50文字で入力してください。" }
+        guard let normalizedURL = normalizedWebSocketURL(webSocketURL) else { return "WebSocket URLは ws:// または wss:// から入力してください。" }
+        guard !isMultiplayerConnected, !isConnecting, !isLeavingMultiplayer else { return "接続を終了してから編集してください。" }
+        let timestamp = Date()
+        if let id {
+            guard let index = serverProfiles.firstIndex(where: { $0.id == id }) else { return "編集するサーバーが見つかりません。" }
+            let previousURL = serverProfiles[index].webSocketURL
+            if normalizedWebSocketURL(previousURL) != normalizedWebSocketURL(normalizedURL),
+               !removeCredentials(profileID: id) { return multiplayerError }
+            serverProfiles[index].name = trimmedName
+            serverProfiles[index].webSocketURL = normalizedURL
+            serverProfiles[index].updatedAt = timestamp
+            if selectedServerID == id { serverURL = normalizedURL }
+            if normalizedWebSocketURL(previousURL) != normalizedWebSocketURL(normalizedURL) {
+                if selectedServerID == id { loadSelectedCredentials() }
+            }
+        } else {
+            let profile = ServerProfile(id: UUID(), name: trimmedName, webSocketURL: normalizedURL, createdAt: timestamp, updatedAt: timestamp)
+            serverProfiles.append(profile)
+            if selectedServerID == nil {
+                selectedServerID = profile.id
+                serverURL = profile.webSocketURL
+            }
+        }
+        persistServerProfiles()
+        return nil
+    }
+
+    func selectServerProfile(id: UUID) {
+        guard !isMultiplayerConnected, !isConnecting, !isLeavingMultiplayer,
+              let profile = serverProfiles.first(where: { $0.id == id }) else { return }
+        multiplayerClient.disconnect()
+        multiplayerSession = nil
+        connectionState = .disconnected
+        selectedServerID = id
+        serverURL = profile.webSocketURL
+        loadSelectedCredentials()
+        multiplayerError = nil
+        persistServerProfiles()
+    }
+
+    func deleteServerProfile(id: UUID) {
+        guard !isMultiplayerConnected, !isConnecting, !isLeavingMultiplayer,
+              serverProfiles.contains(where: { $0.id == id }) else { return }
+        guard removeCredentials(profileID: id) else { return }
+        serverProfiles.removeAll { $0.id == id }
+        if selectedServerID == id {
+            selectedServerID = serverProfiles.first?.id
+            serverURL = selectedServerProfile?.webSocketURL ?? ""
+        }
+        loadSelectedCredentials()
+        persistServerProfiles()
+    }
+
+    private func persistServerProfiles() {
+        serverProfileStore.save(ServerProfileRegistry(profiles: serverProfiles, selectedServerID: selectedServerID))
+        if serverURL.isEmpty { defaults.removeObject(forKey: Keys.serverURL) }
+        else { defaults.set(serverURL, forKey: Keys.serverURL) }
+    }
+
+    private func ensureProfileForCurrentServerURL() {
+        guard let normalizedURL = normalizedWebSocketURL(serverURL) else { return }
+        if let existing = ([selectedServerProfile].compactMap { $0 } + serverProfiles).first(where: { normalizedWebSocketURL($0.webSocketURL) == normalizedURL }) {
+            selectedServerID = existing.id
+            serverURL = existing.webSocketURL
+        } else {
+            let timestamp = Date()
+            let migrated = ServerProfile(id: UUID(), name: "Migrated Server", webSocketURL: normalizedURL, createdAt: timestamp, updatedAt: timestamp)
+            serverProfiles.append(migrated)
+            selectedServerID = migrated.id
+            serverURL = migrated.webSocketURL
+        }
+        persistServerProfiles()
+    }
+
     private func validConnectionDetails(requireSession: Bool, requireDisplayName: Bool) -> Bool {
         guard let url = URL(string: serverURL), let scheme = url.scheme?.lowercased(), ["ws", "wss"].contains(scheme), url.host != nil else {
             multiplayerError = "サーバーURLを ws:// または wss:// から入力してください。"
@@ -276,8 +410,8 @@ final class GameViewModel {
             displayName = trimmedName
         }
         if requireSession {
-            let normalizedSessionID = sessionID.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            let normalizedJoinCode = joinCode.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+            let normalizedSessionID = joinSessionIDInput.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            let normalizedJoinCode = joinCodeInput.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
             guard UUID(uuidString: normalizedSessionID) != nil else {
                 multiplayerError = "Session IDが正しくありません。"
                 return false
@@ -286,20 +420,24 @@ final class GameViewModel {
                 multiplayerError = "Join codeは6文字の英数字です。"
                 return false
             }
-            sessionID = normalizedSessionID
-            joinCode = normalizedJoinCode
+            joinSessionIDInput = normalizedSessionID
+            joinCodeInput = normalizedJoinCode
         }
         return true
     }
 
     private func beginConnection(_ request: PendingConnectionRequest) {
+        ensureProfileForCurrentServerURL()
         guard let url = URL(string: serverURL) else { return }
+        defaults.set(clientID, forKey: Keys.clientID)
         defaults.set(serverURL, forKey: Keys.serverURL)
         if !displayName.isEmpty { defaults.set(displayName, forKey: Keys.displayName) }
         multiplayerError = nil
         isConnecting = true
         isMultiplayerConnected = false
-        connectionState = request == .resume ? .reconnecting : .connecting
+        if case .resume = request { connectionState = .reconnecting }
+        else { connectionState = .connecting }
+        connectionRequestInFlight = nil
         pendingConnectionRequest = request
         multiplayerClient.connect(to: url)
     }
@@ -308,35 +446,38 @@ final class GameViewModel {
         guard let request = pendingConnectionRequest else { return }
         let message: [String: Any]
         switch request {
-        case .create:
+        case let .create(mode):
             message = baseMessage(type: "createSession", extra: [
                 "clientId": clientID,
                 "displayName": displayName,
-                "roomMode": roomMode.rawValue,
+                "roomMode": mode.rawValue,
             ])
-        case .join:
+        case let .join(sessionID, joinCode):
             message = baseMessage(type: "joinSession", extra: [
                 "sessionId": sessionID,
                 "joinCode": joinCode,
                 "clientId": clientID,
                 "displayName": displayName,
             ])
-        case .resume:
-            if roomMode == .private {
-                guard let resumeToken, let activePlayerID else { return }
+        case let .resume(credentials, token):
+            guard selectedResumeCredentials == credentials,
+                  tokenStore.load(profileID: credentials.serverProfileID) == token else { return }
+            if credentials.roomMode == .private {
+                guard let token else { return }
                 message = baseMessage(type: "resumeSession", extra: [
-                    "sessionId": sessionID,
-                    "playerId": activePlayerID,
-                    "resumeToken": resumeToken,
+                    "sessionId": credentials.sessionID,
+                    "playerId": credentials.playerID,
+                    "resumeToken": token,
                 ])
             } else {
                 message = baseMessage(type: "resumeSession", extra: [
-                    "sessionId": sessionID,
+                    "sessionId": credentials.sessionID,
                     "clientId": clientID,
                 ])
             }
         }
         if multiplayerClient.send(message) {
+            connectionRequestInFlight = request
             pendingConnectionRequest = nil
         } else {
             isMultiplayerConnected = false
@@ -380,11 +521,24 @@ final class GameViewModel {
         leaveAfterReconnect = false
         leaveRequestInFlight = false
         leaveReconnectAttempted = false
+        showingOfflineSoloChoice = switchToSoloAfterLeave
         switchToSoloAfterLeave = false
+        // Stop late server responses from reviving the session after the user chooses solo.
+        multiplayerClient.disconnect()
+        isConnecting = false
+        isMultiplayerConnected = false
+        multiplayerSession = nil
+        pendingConnectionRequest = nil
+        connectionState = .disconnected
         multiplayerError = message
     }
 
-    private func completeLeave() {
+    @discardableResult
+    private func completeLeave() -> Bool {
+        guard clearActiveSessionCredentials() else {
+            failLeaveAttempt(multiplayerError ?? "再接続情報を削除できませんでした。もう一度お試しください。")
+            return false
+        }
         leaveTimeoutTask?.cancel()
         leaveTimeoutTask = nil
         let nextMode: GameMode = switchToSoloAfterLeave ? .solo : .none
@@ -395,14 +549,15 @@ final class GameViewModel {
         isLeavingMultiplayer = false
         connectionState = .disconnected
         pendingConnectionRequest = nil
+        connectionRequestInFlight = nil
         leaveAfterReconnect = false
         leaveRequestInFlight = false
         leaveReconnectAttempted = false
         switchToSoloAfterLeave = false
         clearPendingActions()
-        clearActiveSessionCredentials()
         gameMode = nextMode
         multiplayerError = nil
+        return true
     }
 
     private func sendAction(_ intent: MultiplayerActionIntent) {
@@ -468,9 +623,11 @@ final class GameViewModel {
         case let .changeProduction(name, delta):
             guard let resource = resources.first(where: { $0.name == name }) else { return nil }
             let minimum = resource.isMegaCredit ? -5 : 0
+            let (production, overflow) = resource.production.addingReportingOverflow(delta)
+            guard !overflow else { return nil }
             return [
                 "resourceId": name,
-                "production": max(minimum, min(resource.production + delta, 20)),
+                "production": max(minimum, production),
             ]
         case let .changeTR(delta):
             return ["tr": max(0, min(tr + delta, 100))]
@@ -496,6 +653,7 @@ final class GameViewModel {
             handleConnectionState(message["state"] as? String)
             return
         case "sessionCreated":
+            guard case .create = connectionRequestInFlight else { return }
             guard let id = message["sessionId"] as? String,
                   let code = message["joinCode"] as? String,
                   let playerID = message["playerId"] as? String,
@@ -515,12 +673,13 @@ final class GameViewModel {
             roomMode = mode
             activePlayerID = playerID
             resumeToken = token
-            if let token { tokenStore.save(token) } else { tokenStore.remove() }
-            persistActiveSessionCredentials()
+            connectionRequestInFlight = nil
             applyMultiplayerState(state)
             return
         case "sessionJoined":
-            guard let playerID = message["playerId"] as? String,
+            guard case let .join(requestSessionID, requestJoinCode) = connectionRequestInFlight,
+                  message["sessionId"] as? String == requestSessionID,
+                  let playerID = message["playerId"] as? String,
                   let modeValue = message["roomMode"] as? String,
                   let mode = RoomMode(rawValue: modeValue) else {
                 multiplayerError = "再接続情報を受信できませんでした。"
@@ -532,13 +691,16 @@ final class GameViewModel {
                 return
             }
             activePlayerID = playerID
+            sessionID = requestSessionID
+            joinCode = requestJoinCode
             roomMode = mode
             resumeToken = token
-            if let token { tokenStore.save(token) } else { tokenStore.remove() }
             persistActiveSessionCredentials()
             return
         case "stateSnapshot":
             guard let state = decodeSessionState(message["sessionState"]) else { return }
+            guard state.sessionId == sessionID, activePlayerID != nil else { return }
+            connectionRequestInFlight = nil
             applyMultiplayerState(state)
             retryStaleActionIfNeeded()
             if isLeavingMultiplayer && leaveAfterReconnect { sendLeaveRequest() }
@@ -564,7 +726,8 @@ final class GameViewModel {
             let errorMessage = firstErrorMessage(in: message) ?? "サーバーがリクエストを拒否しました。"
             let code = (message["errors"] as? [[String: Any]])?.first?["code"] as? String
             if isLeavingMultiplayer {
-                if let code, ["SESSION_NOT_FOUND", "PLAYER_NOT_FOUND"].contains(code) { completeLeave() }
+                if let code, ["SESSION_NOT_FOUND", "PLAYER_NOT_FOUND"].contains(code),
+                   leaveRequestInFlight || inFlightResumeMatchesSavedCredentials { completeLeave() }
                 else {
                     isConnecting = false
                     isMultiplayerConnected = false
@@ -580,8 +743,12 @@ final class GameViewModel {
                 multiplayerSession = nil
                 isMultiplayerConnected = false
                 connectionState = .disconnected
-                clearActiveSessionCredentials()
+                if inFlightResumeMatchesSavedCredentials,
+                   case let .resume(credentials, _) = connectionRequestInFlight {
+                    if removeCredentials(profileID: credentials.serverProfileID) { loadSelectedCredentials() }
+                }
             }
+            connectionRequestInFlight = nil
             return
         default:
             return
@@ -592,7 +759,7 @@ final class GameViewModel {
         switch state {
         case "connected":
             isMultiplayerConnected = false
-            isConnecting = false
+            isConnecting = true
             connectionState = .joining
             sendPendingConnectionRequest()
         case "reconnecting":
@@ -652,27 +819,149 @@ final class GameViewModel {
         }
     }
 
-    private func persistActiveSessionCredentials() {
-        defaults.set(serverURL, forKey: Keys.serverURL)
-        defaults.set(displayName, forKey: Keys.displayName)
-        defaults.set(sessionID, forKey: Keys.sessionID)
-        defaults.set(joinCode, forKey: Keys.joinCode)
-        defaults.set(activePlayerID, forKey: Keys.playerID)
-        defaults.set(roomMode.rawValue, forKey: Keys.roomMode)
+    private var legacyCredentialKeys: [String] {
+        [Keys.sessionID, Keys.joinCode, Keys.playerID, Keys.roomMode, Keys.legacyResumeToken,
+         Keys.resumeServerProfileID, Keys.resumeServerURL]
     }
 
-    private func clearActiveSessionCredentials() {
-        sessionID = ""
-        joinCode = ""
-        activePlayerID = nil
-        roomMode = .friends
-        resumeToken = nil
-        tokenStore.remove()
-        defaults.removeObject(forKey: Keys.sessionID)
-        defaults.removeObject(forKey: Keys.joinCode)
-        defaults.removeObject(forKey: Keys.playerID)
-        defaults.removeObject(forKey: Keys.roomMode)
-        defaults.removeObject(forKey: Keys.legacyResumeToken)
+    private func migrateResumeCredentials() {
+        if let data = defaults.data(forKey: Keys.resumeCredentials),
+           let decoded = try? JSONDecoder().decode([ServerResumeCredentials].self, from: data) {
+            savedCredentials = decoded
+        }
+        guard let player = defaults.string(forKey: Keys.playerID),
+              let session = defaults.string(forKey: Keys.sessionID), !session.isEmpty else { return }
+        // Freeze provenance before profile selection can overwrite the legacy server URL.
+        // An unknown URL stays unknown on subsequent launches rather than adopting a new selection.
+        if defaults.string(forKey: Keys.resumeServerURL) == nil {
+            defaults.set(defaults.string(forKey: Keys.serverURL) ?? "", forKey: Keys.resumeServerURL)
+        }
+        let legacyURL = defaults.string(forKey: Keys.resumeServerURL).flatMap(normalizedWebSocketURL)
+        let explicitID = defaults.string(forKey: Keys.resumeServerProfileID).flatMap(UUID.init(uuidString:))
+        let matches = serverProfiles.filter { normalizedWebSocketURL($0.webSocketURL) == legacyURL }
+        // A selection alone is not evidence of which server owns a legacy credential.
+        let profile = explicitID.flatMap { id in matches.first { $0.id == id } }
+            ?? (explicitID == nil && matches.count == 1 ? matches.first : nil)
+        guard let profile, let legacyURL else { return }
+        if !savedCredentials.contains(where: { $0.serverProfileID == profile.id }) {
+            let mode = RoomMode(rawValue: defaults.string(forKey: Keys.roomMode) ?? "friends") ?? .friends
+            if mode == .private {
+                guard let token = tokenStore.load(profileID: nil) ?? defaults.string(forKey: Keys.legacyResumeToken),
+                      tokenStore.save(token, profileID: profile.id) else { return }
+            }
+            savedCredentials.append(ServerResumeCredentials(serverProfileID: profile.id, serverURL: legacyURL,
+                sessionID: session, joinCode: defaults.string(forKey: Keys.joinCode) ?? "",
+                playerID: player, roomMode: mode))
+            persistCredentialMetadata()
+        }
+        guard tokenStore.remove(profileID: nil) else {
+            multiplayerError = tokenDeletionError
+            return
+        }
+        legacyCredentialKeys.forEach { defaults.removeObject(forKey: $0) }
+    }
+
+    private func persistCredentialMetadata() {
+        if let data = try? JSONEncoder().encode(savedCredentials) {
+            defaults.set(data, forKey: Keys.resumeCredentials)
+        }
+    }
+
+    private func loadSelectedCredentials() {
+        let credentials = selectedResumeCredentials
+        sessionID = credentials?.sessionID ?? ""
+        joinCode = credentials?.joinCode ?? ""
+        activePlayerID = credentials?.playerID
+        roomMode = credentials?.roomMode ?? .friends
+        resumeToken = credentials.flatMap { tokenStore.load(profileID: $0.serverProfileID) }
+    }
+
+    private func persistActiveSessionCredentials() {
+        guard let id = selectedServerID, let playerID = activePlayerID,
+              let url = normalizedWebSocketURL(serverURL) else { return }
+        if let resumeToken, !tokenStore.save(resumeToken, profileID: id) {
+            multiplayerError = "再接続情報をKeychainに保存できませんでした。"
+            return
+        }
+        // Keep the old metadata and token together if a Friends replacement cannot remove it.
+        // The current game remains usable; a later snapshot can retry persistence.
+        if roomMode == .friends, !tokenStore.remove(profileID: id) {
+            multiplayerError = tokenDeletionError
+            return
+        }
+        savedCredentials.removeAll { $0.serverProfileID == id }
+        savedCredentials.append(ServerResumeCredentials(serverProfileID: id, serverURL: url,
+            sessionID: sessionID, joinCode: joinCode, playerID: playerID, roomMode: roomMode))
+        persistCredentialMetadata()
+        if multiplayerError == tokenDeletionError { multiplayerError = nil }
+        defaults.set(displayName, forKey: Keys.displayName)
+    }
+
+    private var tokenDeletionError: String {
+        "Keychainの再接続情報を削除できませんでした。保存情報は保持されています。もう一度お試しください。"
+    }
+
+    private var inFlightResumeMatchesSavedCredentials: Bool {
+        guard case let .resume(credentials, token) = connectionRequestInFlight else { return false }
+        return selectedResumeCredentials == credentials && tokenStore.load(profileID: credentials.serverProfileID) == token
+    }
+
+    private func removeCredentials(profileID: UUID) -> Bool {
+        guard tokenStore.remove(profileID: profileID) else {
+            multiplayerError = tokenDeletionError
+            return false
+        }
+        savedCredentials.removeAll { $0.serverProfileID == profileID }
+        persistCredentialMetadata()
+        if multiplayerError == tokenDeletionError { multiplayerError = nil }
+        return true
+    }
+
+    private func clearActiveSessionCredentials() -> Bool {
+        if let credentials = selectedResumeCredentials,
+           credentials.sessionID == sessionID, credentials.playerID == activePlayerID {
+            guard removeCredentials(profileID: credentials.serverProfileID) else { return false }
+        }
+        loadSelectedCredentials()
+        return true
+    }
+
+    func forgetResumeAndStartSolo() {
+        switchToSoloAfterLeave = true
+        // Explicit discard targets the saved resume state, including after a failed replacement.
+        loadSelectedCredentials()
+        guard completeLeave() else { return } // Local reset only: never sends a remote leave request.
+        showingOfflineSoloChoice = false
+    }
+
+    @discardableResult
+    func deleteAllLocalData() -> Bool {
+        guard tokenStore.removeAll() else {
+            multiplayerError = "Keychainの保存データを削除できませんでした。もう一度お試しください。"
+            return false
+        }
+        savedCredentials = []
+        loadSelectedCredentials()
+        completeLeave()
+        serverProfiles = []
+        selectedServerID = nil
+        serverURL = ""
+        displayName = ""
+        createRoomMode = .friends
+        joinSessionIDInput = ""
+        joinCodeInput = ""
+        localGameState = createInitialState()
+        undoStack = []
+        redoStack = []
+        deltaValues = [:]
+        clientID = UUID().uuidString.lowercased()
+        showingOfflineSoloChoice = false
+        gameMode = .none
+        (legacyCredentialKeys + [Keys.gameState, Keys.clientID, Keys.serverURL, Keys.displayName,
+            Keys.resumeCredentials, "RedPlanetServerProfiles", "RedPlanetSelectedServerID"]).forEach {
+            defaults.removeObject(forKey: $0)
+        }
+        return true
     }
 
     func savePersistentState() {
@@ -692,11 +981,18 @@ final class GameViewModel {
         let newState = adding ? applyAdd(state: localGameState, resourceName: name, delta: delta) : applySubtract(state: localGameState, resourceName: name, delta: delta)
         if let newState { saveState(); localGameState = newState; savePersistentState() }
     }
-    func executeProduction() { if gameMode == .multiplayer { sendAction(.runProduction); return }; saveState(); localGameState = applyProduction(state: localGameState); savePersistentState() }
+    func executeProduction() {
+        if gameMode == .multiplayer { sendAction(.runProduction); return }
+        let next = applyProduction(state: localGameState)
+        guard next != localGameState else { return }
+        saveState()
+        localGameState = next
+        savePersistentState()
+    }
     func resetGame() { if gameMode == .multiplayer { sendAction(.reset); return }; saveState(); localGameState = applyReset(state: localGameState); savePersistentState() }
     func updateProduction(for name: String, production: Int) {
         guard let resource = resources.first(where: { $0.name == name }) else { return }
-        let clamped = max(resource.isMegaCredit ? -5 : 0, min(production, 20)); guard clamped != resource.production else { return }
+        let clamped = max(resource.isMegaCredit ? -5 : 0, production); guard clamped != resource.production else { return }
         if gameMode == .multiplayer { sendAction(.changeProduction(name: name, delta: clamped - resource.production)); return }
         if let state = applyUpdateProduction(state: localGameState, resourceName: name, newProduction: clamped) { saveState(); localGameState = state; savePersistentState() }
     }
