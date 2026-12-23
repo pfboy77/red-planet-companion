@@ -1,31 +1,20 @@
-# Game Board iOS support site
+# Board Keep support site
 
-Repository: https://github.com/pfboy77/red-planet-companion-support
-Site: https://pfboy77.github.io/red-planet-companion-support/
+- Public site: https://pfboy77.github.io/red-planet-companion-support/
+- Privacy policy: https://pfboy77.github.io/red-planet-companion-support/privacy.html
+- Publishing repository: https://github.com/pfboy77/red-planet-companion-support
+- GitHub Pages source: `master` branch, repository root (`/`); HTTPS enforced.
 
-GitHub Pages publishes the remote repository's `master` branch, `/` directory.
-The account created `master` as its default branch; this is intentional.
-HTTPS enforcement is enabled. No custom domain is configured.
+## Source and publication
 
-## Contents
+`public/` contains the website files. Publish its contents to the root of the dedicated support repository. The app repository itself does not deploy this site.
 
-- `public/`: preparation page, shared CSS and `.nojekyll`. Only these files were uploaded to the dedicated repository root.
-- `drafts/`: unpublished privacy and support page drafts. Do not upload until the owner, contact information, publication date and support-data retention policy are finalized.
+`docs/PRIVACY_POLICY.md` in the app repository is the policy source. Keep `public/privacy.html` and the legacy local copy `drafts/privacy.html` synchronized with it. Only files from `public/` belong on the public site.
 
-The app developer does not provide multiplayer servers; users supply them.
-The existing Web client and iOS URL constants have not been changed.
+The policy is dated 2026-12-23, names PFIO as operator and Board Keep as the product, and uses pfio.jp@gmail.com for inquiries. It describes optional multiplayer communication, third-party server storage, Keychain deletion, inquiries, and GitHub Pages hosting.
 
-## Completion after owner details are supplied
+The home page links to the privacy policy and the contact email. `drafts/support.html` is an unpublished older support draft and is not deployed.
 
-1. Finalize both drafts, including contact details and retention/deletion handling for support inquiries.
-2. Remove draft notices and replace the draft CSS path with `./style.css`.
-3. Update the home page with links to `./privacy.html` and `./support.html`; review whether to remove `noindex`.
-4. Review and publish the finalized pages to the dedicated repository.
-5. Verify both HTTPS URLs without authentication and from the iOS app.
-6. Update `AppInformation` URL constants and App Store metadata only after the final pages are live.
+## App integration still pending
 
-No app source or draft contact placeholders are uploaded to the public repository.
-
-## Name update (2026-12-21)
-
-Local HTML now uses `Game Board`. This name update has not been republished to GitHub Pages. Repository and site URL remain unchanged.
+The iOS app still displays **Game Board** and its privacy/support URL constants still use placeholder URLs. Align the app name with **Board Keep** and configure the public URLs above before release. Publishing the site does not change the app or App Store Connect settings.
