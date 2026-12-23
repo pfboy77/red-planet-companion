@@ -1,11 +1,12 @@
 # iOS リリース・チェックリスト
 
-アプリ名は `Game Board`、Bundle IDは `hoshino.redplanetcompanion`。最低対応OSはiOS 17.0を維持します。提出用ビルドは、このプロジェクトのリリース条件として **Xcode 26以上・iOS 26 SDK以上** を必須とし、提出時点のApple要件も所有者が確認します。
+アプリ名は `Board Keep`、Bundle IDは `com.pfio.gameboard`。最低対応OSはiOS 17.0を維持します。提出用ビルドは、このプロジェクトのリリース条件として **Xcode 26以上・iOS 26 SDK以上** を必須とし、提出時点のApple要件も所有者が確認します。
 
 ## リリース阻害事項
 
-- [ ] `AppViews.swift` の `AppInformation.PRIVACY_POLICY_URL` / `SUPPORT_URL` を実際に公開済みのHTTPSページへ置換する。現在の example.com は提出不可。
-- [ ] プライバシーポリシーの運営者名・連絡先・公開日、ストア著作権、レビュー連絡先を確定する。
+- [x] アプリ内リンクを公開済みのHTTPSページへ設定。プライバシー: https://pfboy77.github.io/red-planet-companion-support/privacy.html / サポート: https://pfboy77.github.io/red-planet-companion-support/
+- [x] ポリシーの運営者PFIO・連絡先pfio.jp@gmail.com・制定日2026年12月23日を確定し公開。ストア著作権は© 2026 PFIO。
+- [ ] App Store Connectのレビュー連絡先（担当者名・電話番号・メール等）を設定する。
 - [ ] 審査期間中に稼働するマルチプレイサーバーを用意し、[レビュー手順](APP_STORE_METADATA.md) のServer name / WebSocket URL / Authentication / Steps / Expected behaviorを実値で完成させる。
 - [ ] 運用主体（利用者のみ／開発者運営）を確定し、App PrivacyとPrivacy Manifestを一致させる。
 

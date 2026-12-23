@@ -17,4 +17,4 @@ The home page links to the privacy policy and the contact email. `drafts/support
 
 ## App integration still pending
 
-The iOS app display name is **Board Keep**. Its privacy/support URL constants still use placeholder URLs; configure the public URLs above before release. App Store Connect settings must be updated separately.
+The iOS app display name is **Board Keep**. Its privacy/support URL constants use the public URLs above. App Store Connect settings must be updated separately.

@@ -1,17 +1,17 @@
 # App Store メタデータ下書き
 
-公開前に所有者が運営情報とURLを確定してください。
+運営者はPFIO。公開済みURLとアプリ設定を以下に記載します。審査用サーバー・レビュー連絡先などの未確定項目は提出前に完成させてください。
 
 | 項目 | 下書き / 決定事項 |
 |---|---|
 | アプリ名 | Board Keep |
-| Bundle ID | hoshino.redplanetcompanion |
+| Bundle ID | com.pfio.gameboard |
 | サブタイトル | ボードゲームの資源・TR管理 |
 | カテゴリ候補 | Games / Board |
 | 年齢区分 | 実際の内容に基づきApp Store Connectで回答 |
-| サポートURL | **提出不可: 公開HTTPS URL未確定** |
-| プライバシーポリシーURL | **提出不可: ポリシーの運営情報確定・HTTPS公開が必要** |
-| 著作権 | [権利者名] © 2026 |
+| サポートURL | https://pfboy77.github.io/red-planet-companion-support/ |
+| プライバシーポリシーURL | https://pfboy77.github.io/red-planet-companion-support/privacy.html |
+| 著作権 | © 2026 PFIO |
 
 ## 説明文（日本語）
 

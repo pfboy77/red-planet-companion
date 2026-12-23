@@ -195,3 +195,15 @@ git diff --check
 - サーバー保持期限は起動／新規作成時に適用。常時稼働・作成なしでは期限切れデータが次の掃除まで残ります。バックアップとプロキシログは運営者管理です。
 - サーバー単体のDDoS対策や接続数制限は追加していません。公開時はプロキシ、TLS、レート制限、ネットワーク制御が必要です。
 - 依存関係のクリーンインストール検証は承認が必要です。コミット・pushの状態はGit履歴を参照してください。公開、審査提出は実行していません。
+
+
+## 2026-12-23 公開情報の更新
+
+過去の検証記録のアプリ名・Bundle ID・URL未確定という記述は、その検証時点のものです。現在の提出情報は `APP_STORE_METADATA.md` と `IOS_RELEASE_CHECKLIST.md` を参照してください。
+
+- アプリ名: Board Keep / Bundle ID: com.pfio.gameboard
+- 運営者: PFIO / 連絡先: pfio.jp@gmail.com
+- プライバシーポリシー: https://pfboy77.github.io/red-planet-companion-support/privacy.html
+- サポート: https://pfboy77.github.io/red-planet-companion-support/
+- 上記の公開済みURLをアプリ内リンクへ設定。
+- 審査用サーバー、App Store Connect設定、実機・TestFlight等の残作業は未完了。ローカル動作確認用サーバーは審査用公開サーバーとは別。

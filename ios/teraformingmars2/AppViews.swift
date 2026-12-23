@@ -464,10 +464,10 @@ struct PlayerResourceCardView: View {
     }
 }
 
-// RELEASE BLOCKER: replace these HTTPS placeholders with published production pages.
+// Public support pages hosted on GitHub Pages.
 enum AppInformation {
-    static let PRIVACY_POLICY_URL = URL(string: "https://example.com/red-planet-companion/privacy")!
-    static let SUPPORT_URL = URL(string: "https://example.com/red-planet-companion/support")!
+    static let PRIVACY_POLICY_URL = URL(string: "https://pfboy77.github.io/red-planet-companion-support/privacy.html")!
+    static let SUPPORT_URL = URL(string: "https://pfboy77.github.io/red-planet-companion-support/")!
     static var version: String {
         let info = Bundle.main.infoDictionary ?? [:]
         return "\(info["CFBundleShortVersionString"] as? String ?? "—") (\(info["CFBundleVersion"] as? String ?? "—"))"

@@ -1222,6 +1222,11 @@ struct ViewModelTests {
         #expect(tokens.tokens.isEmpty && vm.serverProfiles.isEmpty && !vm.canResumeSession)
     }
 
+    @Test func appInformationUsesPublishedSupportPages() {
+        #expect(AppInformation.PRIVACY_POLICY_URL.absoluteString == "https://pfboy77.github.io/red-planet-companion-support/privacy.html")
+        #expect(AppInformation.SUPPORT_URL.absoluteString == "https://pfboy77.github.io/red-planet-companion-support/")
+    }
+
     @Test func shippingBundleUsesNeutralProductIdentity() {
         let bundle = Bundle.main
         #expect(bundle.bundleIdentifier == "com.pfio.gameboard")
