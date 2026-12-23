@@ -12,7 +12,7 @@ struct HomeView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                Text("Red Planet Companion").font(.largeTitle.bold())
+                Text("Game Board").font(.largeTitle.bold())
                 Button("アプリ情報", systemImage: "info.circle") { showingAbout = true }
                     .accessibilityLabel("アプリ情報、プライバシーとサポート")
                     .accessibilityIdentifier("aboutButton")
@@ -75,7 +75,7 @@ struct HomeView: View {
     private var connectionForm: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("マルチプレイ").font(.title2.bold())
-            Text("登録済みのRed Planetサーバーを選択します。LANでは ws://、インターネット公開時は wss:// を利用できます。")
+            Text("登録済みの対応サーバーを選択します。LANでは ws://、インターネット公開時は wss:// を利用できます。")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
             if viewModel.serverProfiles.isEmpty {
@@ -110,12 +110,12 @@ struct HomeView: View {
                 }
             VStack(alignment: .leading, spacing: 8) {
                 Text("ルームを作成").font(.headline)
-                Picker("ルームモード", selection: Bindable(viewModel).roomMode) {
+                Picker("ルームモード", selection: Bindable(viewModel).createRoomMode) {
                     Text("フレンド").tag(RoomMode.friends)
                     Text("プライベート").tag(RoomMode.private)
                 }
                 .pickerStyle(.segmented)
-                Text(viewModel.roomMode == .friends
+                Text(viewModel.createRoomMode == .friends
                      ? "信頼できる同じ場所・LAN向け。追加パスワードなしで参加できます。"
                      : "再接続用の本人確認情報を端末が自動管理します。入力操作は不要です。")
                     .font(.caption)
@@ -128,17 +128,17 @@ struct HomeView: View {
             Divider()
             VStack(alignment: .leading, spacing: 8) {
                 Text("ルームへ参加").font(.headline)
-                TextField("Session ID", text: Bindable(viewModel).sessionID)
+                TextField("Session ID", text: Bindable(viewModel).joinSessionIDInput)
                     .textInputAutocapitalization(.never).textFieldStyle(.roundedBorder).accessibilityIdentifier("sessionIDField")
-                TextField("Join code", text: Bindable(viewModel).joinCode)
+                TextField("Join code", text: Bindable(viewModel).joinCodeInput)
                     .textInputAutocapitalization(.characters)
                     .autocorrectionDisabled()
                     .textFieldStyle(.roundedBorder)
                     .accessibilityIdentifier("joinCodeField")
-                    .onChange(of: viewModel.joinCode) { _, value in
+                    .onChange(of: viewModel.joinCodeInput) { _, value in
                         let normalized = value.uppercased().filter { $0.isLetter || $0.isNumber }
                         if normalized != value || normalized.count > 6 {
-                            viewModel.joinCode = String(normalized.prefix(6))
+                            viewModel.joinCodeInput = String(normalized.prefix(6))
                         }
                     }
                 Button("ルームへ参加") { viewModel.joinMultiplayerGame() }
@@ -167,6 +167,9 @@ struct ServerManagerView: View {
     var body: some View {
         NavigationStack {
             List {
+                if let error = viewModel.multiplayerError {
+                    Section { Text(error).foregroundStyle(.red).accessibilityIdentifier("serverManagementError") }
+                }
                 Section("登録済みサーバー") {
                     if viewModel.serverProfiles.isEmpty {
                         Text("登録済みサーバーはありません")
@@ -480,9 +483,9 @@ struct AboutView: View {
         NavigationStack {
             List {
                 Section("アプリ情報") {
-                    Text("Red Planet Companion")
+                    Text("Game Board")
                     Text("バージョン \(AppInformation.version)").accessibilityIdentifier("appVersion")
-                    Text("Red Planet Companion は非公式のゲーム補助アプリです。本アプリは、関連するボードゲームの権利者による承認、提携、後援を受けたものではありません。")
+                    Text("Game Board は非公式のゲーム補助アプリです。本アプリは、関連するボードゲームの権利者による承認、提携、後援を受けたものではありません。")
                 }
                 Section("プライバシーとサポート") {
                     Link("プライバシーポリシー", destination: AppInformation.PRIVACY_POLICY_URL)

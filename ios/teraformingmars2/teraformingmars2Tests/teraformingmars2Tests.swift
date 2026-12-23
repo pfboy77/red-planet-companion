@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import teraformingmars2
+@testable import RedPlanetCompanion
 
 @MainActor
 private final class FakeMultiplayerClient: MultiplayerClient {
@@ -49,6 +49,8 @@ private final class FakeMultiplayerClient: MultiplayerClient {
 private final class InMemoryResumeTokenStore: ResumeTokenStore {
     var tokens: [String: String] = [:]
     var failWrites = false
+    var failRemovals = false
+    var failRemoveAll = false
     var token: String? { tokens.values.first }
     func load(profileID: UUID?) -> String? { tokens[profileID?.uuidString ?? "legacy"] }
     func save(_ token: String, profileID: UUID?) -> Bool {
@@ -56,11 +58,51 @@ private final class InMemoryResumeTokenStore: ResumeTokenStore {
         tokens[profileID?.uuidString ?? "legacy"] = token
         return true
     }
-    func remove(profileID: UUID?) -> Bool { tokens.removeValue(forKey: profileID?.uuidString ?? "legacy"); return true }
-    func removeAll() -> Bool { tokens = [:]; return true }
+    func remove(profileID: UUID?) -> Bool {
+        guard !failRemovals else { return false }
+        tokens.removeValue(forKey: profileID?.uuidString ?? "legacy")
+        return true
+    }
+    func removeAll() -> Bool {
+        guard !failRemoveAll else { return false }
+        tokens = [:]
+        return true
+    }
 }
 
 struct GameReducerTests {
+    @Test func resourceAdditionRejectsOverflow() {
+        var state = createInitialState()
+        state.resources[0].amount = Int.max - 1
+        #expect(applyAdd(state: state, resourceName: "MC", delta: 1)?.resources[0].amount == Int.max)
+        #expect(applyAdd(state: state, resourceName: "MC", delta: 2) == nil)
+        #expect(state.resources[0].amount == Int.max - 1)
+        #expect(validatedResourceMutation(currentAmount: Int.max, delta: 1, adding: true) == nil)
+        #expect(validatedResourceMutation(currentAmount: Int.max - 1, delta: 1, adding: true)?.amount == 1)
+    }
+
+    @Test func productionRejectsOverflowAtomically() {
+        var state = createInitialState()
+        let heat = state.resources.firstIndex { $0.isHeat }!
+        let energy = state.resources.firstIndex { $0.isEnergy }!
+        state.resources[heat].amount = Int.max
+        state.resources[energy].amount = 1
+        #expect(applyProduction(state: state) == state)
+
+        state.resources[heat].amount = Int.max - 1
+        state.resources[heat].production = 1
+        #expect(applyProduction(state: state) == state)
+
+        state.resources[heat].production = 0
+        #expect(applyProduction(state: state).resources[heat].amount == Int.max)
+
+        state.resources[0].amount = Int.max - 19
+        #expect(applyProduction(state: state) == state)
+        state.resources[0].amount = 0
+        state.resources[0].production = Int.max
+        #expect(applyProduction(state: state) == state)
+    }
+
     @Test func initialGameState() {
         let state = createInitialState()
         #expect(state.version == 1)
@@ -262,6 +304,25 @@ struct GameReducerTests {
 @Suite(.serialized)
 @MainActor
 struct ViewModelTests {
+    @Test func overflowingResourceOperationsPreserveStateAndHistory() {
+        let defaults = isolatedDefaults()
+        let vm = GameViewModel(defaults: defaults, multiplayerClient: FakeMultiplayerClient(), tokenStore: InMemoryResumeTokenStore())
+        vm.localGameState.resources[0].amount = Int.max
+        vm.incrementTR()
+        vm.undo()
+        let original = vm.localGameState
+        let redoCount = vm.redoStack.count
+        let stored = defaults.data(forKey: "GameStateKey")
+
+        vm.addResource(resourceNamed: "MC", delta: 1)
+        vm.executeProduction()
+
+        #expect(vm.localGameState == original)
+        #expect(vm.undoStack.isEmpty)
+        #expect(vm.redoStack.count == redoCount)
+        #expect(defaults.data(forKey: "GameStateKey") == stored)
+    }
+
     @Test func viewModelInitializesFromDefaults() {
         let defaults = UserDefaults.standard
         defaults.removeObject(forKey: "GameStateKey")
@@ -777,7 +838,7 @@ struct ViewModelTests {
         _ = vm.saveServerProfile(id: nil, name: "B", webSocketURL: "wss://b.example.com/ws")
         let b = vm.serverProfiles.last!.id
         vm.selectServerProfile(id: b)
-        vm.roomMode = .private
+        vm.createRoomMode = .private
         vm.createMultiplayerGame()
         client.deliver(["type": "connectionState", "state": "connected"])
         let bSession = UUID().uuidString.lowercased()
@@ -949,6 +1010,227 @@ struct ViewModelTests {
         #expect(client.sentMessages.count == sentCount)
     }
 
+    @Test func privateResumeIgnoresCreatePickerAndJoinFormEdits() {
+        let defaults = isolatedDefaults()
+        let client = FakeMultiplayerClient()
+        let tokens = InMemoryResumeTokenStore()
+        let vm = connectedViewModel(defaults: defaults, client: client, multiplayerTR: 20, tokenStore: tokens)
+        client.failConnection()
+        let metadata = defaults.data(forKey: "RedPlanetServerResumeCredentials")
+        vm.createRoomMode = .friends
+        vm.joinSessionIDInput = UUID().uuidString
+        vm.joinCodeInput = "OTHER1"
+        vm.resumeMultiplayerGame()
+        vm.joinSessionIDInput = "invalid even after connection begins"
+        vm.joinCodeInput = ""
+        client.deliver(["type": "connectionState", "state": "connected"])
+        let request = client.sentMessages.last!
+        #expect(request["type"] as? String == "resumeSession")
+        #expect(request["sessionId"] as? String == testSessionID)
+        #expect(request["playerId"] as? String == testPlayerID)
+        #expect(request["resumeToken"] as? String == testResumeToken)
+        #expect(request["clientId"] == nil)
+        #expect(vm.canResumeSession && vm.roomMode == .private)
+        #expect(defaults.data(forKey: "RedPlanetServerResumeCredentials") == metadata)
+        #expect(tokens.load(profileID: vm.selectedServerID) == testResumeToken)
+    }
+
+    @Test(arguments: ["AUTHENTICATION_FAILED", "PLAYER_NOT_FOUND", "SESSION_NOT_FOUND"])
+    func failedManualRequestsPreserveSavedResume(code: String) {
+        for create in [false, true] {
+            let defaults = isolatedDefaults()
+            let client = FakeMultiplayerClient()
+            let tokens = InMemoryResumeTokenStore()
+            let vm = connectedViewModel(defaults: defaults, client: client, multiplayerTR: 20, tokenStore: tokens)
+            client.failConnection()
+            let metadata = defaults.data(forKey: "RedPlanetServerResumeCredentials")
+            vm.joinSessionIDInput = UUID().uuidString
+            vm.joinCodeInput = "OTHER1"
+            if create { vm.createMultiplayerGame() } else { vm.joinMultiplayerGame() }
+            client.deliver(["type": "connectionState", "state": "connected"])
+            client.deliver(["type": "error", "errors": [["code": code, "message": "Rejected"]]])
+            #expect(vm.canResumeSession)
+            #expect(defaults.data(forKey: "RedPlanetServerResumeCredentials") == metadata)
+            #expect(tokens.load(profileID: vm.selectedServerID) == testResumeToken)
+        }
+    }
+
+    @Test func successfulJoinUsesSubmittedFormAndReplacesSavedCredentials() {
+        let defaults = isolatedDefaults()
+        let client = FakeMultiplayerClient()
+        let tokens = InMemoryResumeTokenStore()
+        let vm = connectedViewModel(defaults: defaults, client: client, multiplayerTR: 20, tokenStore: tokens)
+        client.failConnection()
+        let newSession = UUID().uuidString.lowercased()
+        vm.joinSessionIDInput = " \(newSession.uppercased()) "
+        vm.joinCodeInput = " new123 "
+        vm.joinMultiplayerGame()
+        vm.joinSessionIDInput = "edited after submit"
+        vm.joinCodeInput = "OTHER1"
+        client.deliver(["type": "connectionState", "state": "connected"])
+        #expect(client.sentMessages.last?["sessionId"] as? String == newSession)
+        #expect(client.sentMessages.last?["joinCode"] as? String == "NEW123")
+        client.deliver(["type": "sessionJoined", "sessionId": newSession, "playerId": testPlayerID,
+            "roomMode": "private", "resumeToken": "new-test-token"])
+        let restored = GameViewModel(defaults: defaults, multiplayerClient: FakeMultiplayerClient(), tokenStore: tokens)
+        #expect(restored.canResumeSession && restored.sessionID == newSession)
+        #expect(restored.joinCode == "NEW123")
+        #expect(tokens.load(profileID: restored.selectedServerID) == "new-test-token")
+    }
+
+    @Test(arguments: [RoomMode.friends, RoomMode.private])
+    func createUsesDedicatedModeAndDoesNotReplaceCredentialsUntilSuccess(mode: RoomMode) {
+        let defaults = isolatedDefaults()
+        let client = FakeMultiplayerClient()
+        let tokens = InMemoryResumeTokenStore()
+        let vm = connectedViewModel(defaults: defaults, client: client, multiplayerTR: 20, tokenStore: tokens)
+        client.failConnection()
+        let metadata = defaults.data(forKey: "RedPlanetServerResumeCredentials")
+        vm.createRoomMode = mode
+        vm.createMultiplayerGame()
+        vm.createRoomMode = mode == .friends ? .private : .friends
+        client.deliver(["type": "connectionState", "state": "connected"])
+        #expect(client.sentMessages.last?["roomMode"] as? String == mode.rawValue)
+        #expect(defaults.data(forKey: "RedPlanetServerResumeCredentials") == metadata)
+        let newSession = UUID().uuidString.lowercased()
+        var state = sessionObject(revision: 0, playerRevision: 0, tr: 20)
+        state["sessionId"] = newSession
+        state["roomMode"] = mode.rawValue
+        var response: [String: Any] = ["type": "sessionCreated", "sessionId": newSession,
+            "joinCode": "NEW123", "playerId": testPlayerID, "roomMode": mode.rawValue, "sessionState": state]
+        if mode == .private { response["resumeToken"] = "new-test-token" }
+        client.deliver(response)
+        #expect(vm.sessionID == newSession && vm.roomMode == mode)
+        #expect(vm.canResumeSession)
+        #expect(tokens.load(profileID: vm.selectedServerID) == (mode == .private ? "new-test-token" : nil))
+    }
+
+    @Test(arguments: [false, true])
+    func individualDeleteFailurePreservesProfileMetadataAndSupportsRetry(editURL: Bool) {
+        let defaults = isolatedDefaults()
+        let client = FakeMultiplayerClient()
+        let tokens = InMemoryResumeTokenStore()
+        let vm = connectedViewModel(defaults: defaults, client: client, multiplayerTR: 20, tokenStore: tokens)
+        client.failConnection()
+        let profile = vm.selectedServerProfile!
+        let metadata = defaults.data(forKey: "RedPlanetServerResumeCredentials")
+        tokens.failRemovals = true
+        if editURL {
+            #expect(vm.saveServerProfile(id: profile.id, name: "Changed", webSocketURL: "wss://changed.example.com/ws") != nil)
+        } else { vm.deleteServerProfile(id: profile.id) }
+        #expect(vm.selectedServerProfile == profile && vm.serverURL == profile.webSocketURL)
+        #expect(vm.canResumeSession)
+        #expect(vm.multiplayerError?.contains("Keychain") == true)
+        #expect(defaults.data(forKey: "RedPlanetServerResumeCredentials") == metadata)
+        let restored = GameViewModel(defaults: defaults, multiplayerClient: FakeMultiplayerClient(), tokenStore: tokens)
+        #expect(restored.canResumeSession && restored.selectedServerProfile == profile)
+        tokens.failRemovals = false
+        if editURL {
+            #expect(restored.saveServerProfile(id: profile.id, name: "Changed", webSocketURL: "wss://changed.example.com/ws") == nil)
+            #expect(restored.serverURL == "wss://changed.example.com/ws")
+        } else {
+            restored.deleteServerProfile(id: profile.id)
+            #expect(restored.serverProfiles.isEmpty)
+        }
+        #expect(!restored.canResumeSession)
+        #expect(tokens.load(profileID: profile.id) == nil)
+        let saved = try! JSONDecoder().decode([ServerResumeCredentials].self, from: defaults.data(forKey: "RedPlanetServerResumeCredentials")!)
+        #expect(saved.isEmpty)
+    }
+
+    @Test func friendsReplacementDeleteFailureKeepsPrivateResumeUntilRetry() {
+        let defaults = isolatedDefaults()
+        let client = FakeMultiplayerClient()
+        let tokens = InMemoryResumeTokenStore()
+        let vm = connectedViewModel(defaults: defaults, client: client, multiplayerTR: 20, tokenStore: tokens)
+        client.failConnection()
+        let metadata = defaults.data(forKey: "RedPlanetServerResumeCredentials")
+        let friendsSession = UUID().uuidString.lowercased()
+        vm.joinSessionIDInput = friendsSession
+        vm.joinCodeInput = "NEW123"
+        vm.joinMultiplayerGame()
+        client.deliver(["type": "connectionState", "state": "connected"])
+        tokens.failRemovals = true
+        client.deliver(["type": "sessionJoined", "sessionId": friendsSession,
+            "playerId": testPlayerID, "roomMode": "friends"])
+        var state = sessionObject(revision: 0, playerRevision: 0, tr: 20)
+        state["sessionId"] = friendsSession
+        state["roomMode"] = "friends"
+        client.deliver(["type": "stateSnapshot", "sessionState": state])
+        #expect(vm.isMultiplayerConnected && vm.roomMode == .friends)
+        #expect(vm.multiplayerError?.contains("Keychain") == true)
+        #expect(defaults.data(forKey: "RedPlanetServerResumeCredentials") == metadata)
+        let restored = GameViewModel(defaults: defaults, multiplayerClient: FakeMultiplayerClient(), tokenStore: tokens)
+        #expect(restored.sessionID == testSessionID && restored.roomMode == .private && restored.canResumeSession)
+        #expect(tokens.load(profileID: vm.selectedServerID) == testResumeToken)
+        tokens.failRemovals = false
+        client.deliver(["type": "stateSnapshot", "sessionState": state])
+        #expect(tokens.load(profileID: vm.selectedServerID) == nil)
+        client.failConnection()
+        vm.createRoomMode = .private
+        vm.resumeMultiplayerGame()
+        client.deliver(["type": "connectionState", "state": "connected"])
+        #expect(client.sentMessages.last?["sessionId"] as? String == friendsSession)
+        #expect(client.sentMessages.last?["clientId"] as? String == vm.clientIdentifier)
+        #expect(client.sentMessages.last?["resumeToken"] == nil)
+        #expect(client.sentMessages.last?["playerId"] == nil)
+    }
+
+    @Test(arguments: ["AUTHENTICATION_FAILED", "PLAYER_NOT_FOUND", "SESSION_NOT_FOUND"])
+    func invalidResumeDeletionIsTransactionalAndOnlyAppliesToMatchingToken(code: String) {
+        let defaults = isolatedDefaults()
+        let client = FakeMultiplayerClient()
+        let tokens = InMemoryResumeTokenStore()
+        let vm = connectedViewModel(defaults: defaults, client: client, multiplayerTR: 20, tokenStore: tokens)
+        client.failConnection()
+        vm.resumeMultiplayerGame()
+        client.deliver(["type": "connectionState", "state": "connected"])
+        tokens.failRemovals = true
+        client.deliver(["type": "error", "errors": [["code": code, "message": "Invalid"]]])
+        #expect(vm.canResumeSession && vm.multiplayerError?.contains("Keychain") == true)
+        tokens.failRemovals = false
+        vm.resumeMultiplayerGame()
+        client.deliver(["type": "connectionState", "state": "connected"])
+        _ = tokens.save("rotated-test-token", profileID: vm.selectedServerID)
+        client.deliver(["type": "error", "errors": [["code": code, "message": "Invalid"]]])
+        #expect(vm.canResumeSession)
+        #expect(tokens.load(profileID: vm.selectedServerID) == "rotated-test-token")
+        vm.resumeMultiplayerGame()
+        client.deliver(["type": "connectionState", "state": "connected"])
+        client.deliver(["type": "error", "errors": [["code": code, "message": "Invalid"]]])
+        #expect(!vm.canResumeSession && tokens.tokens.isEmpty)
+    }
+
+    @Test func explicitDiscardAndFullDeletionKeepRecoverableStateOnKeychainFailure() {
+        let defaults = isolatedDefaults()
+        let client = FakeMultiplayerClient()
+        let tokens = InMemoryResumeTokenStore()
+        let vm = connectedViewModel(defaults: defaults, client: client, multiplayerTR: 20, tokenStore: tokens)
+        client.failConnection()
+        let metadata = defaults.data(forKey: "RedPlanetServerResumeCredentials")
+        tokens.failRemovals = true
+        vm.forgetResumeAndStartSolo()
+        #expect(vm.gameMode != .solo && vm.canResumeSession && vm.showingOfflineSoloChoice)
+        #expect(vm.multiplayerError?.contains("Keychain") == true)
+        tokens.failRemoveAll = true
+        #expect(!vm.deleteAllLocalData())
+        #expect(defaults.data(forKey: "RedPlanetServerResumeCredentials") == metadata)
+        #expect(tokens.load(profileID: vm.selectedServerID) == testResumeToken)
+        tokens.failRemoveAll = false
+        // Full deletion must not perform an extra individual removal after removeAll succeeds.
+        #expect(vm.deleteAllLocalData())
+        #expect(tokens.tokens.isEmpty && vm.serverProfiles.isEmpty && !vm.canResumeSession)
+    }
+
+    @Test func shippingBundleUsesNeutralProductIdentity() {
+        let bundle = Bundle.main
+        #expect(bundle.bundleIdentifier == "com.pfio.gameboard")
+        #expect(bundle.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String == "Game Board")
+        #expect(bundle.object(forInfoDictionaryKey: "CFBundleName") as? String == "Game Board")
+        #expect(bundle.object(forInfoDictionaryKey: "CFBundleExecutable") as? String == "RedPlanetCompanion")
+        #expect(bundle.bundleURL.lastPathComponent == "RedPlanetCompanion.app")
+    }
+
     private var testSessionID: String { "00000000-0000-4000-8000-000000000111" }
     private var testResumeToken: String { "00000000-0000-4000-8000-000000000222" }
     private var testPlayerID: String { "00000000-0000-4000-8000-000000000333" }
@@ -975,7 +1257,7 @@ struct ViewModelTests {
         )
         vm.serverURL = "ws://192.168.1.20:8080/ws"
         vm.displayName = "Ada"
-        vm.roomMode = .private
+        vm.createRoomMode = .private
         vm.createMultiplayerGame()
         client.deliver(["type": "connectionState", "state": "connected"])
         client.deliver([

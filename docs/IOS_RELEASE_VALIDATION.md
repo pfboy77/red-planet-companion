@@ -1,7 +1,105 @@
 # iOS release readiness 実装・検証記録
 
+## Game Boardへの表示名変更と確認（2026-12-21）
+
+- iOSのホーム、アプリ情報、Info.plistの表示名・Bundle名を `Game Board` へ変更。
+- ストア用サブタイトルは実装済み機能に合わせて `ボードゲームの資源・TR管理`。
+- 現行の提出文書とローカルのサポートサイト／ポリシー下書きを更新。GitHub Pagesの再公開とApp Store Connectへの登録は未実施。
+- Bundle ID `hoshino.redplanetcompanion`、内部製品名 `RedPlanetCompanion`、保存キーを維持。以下の旧記録は当時の名称・検証結果。
+- 既存の再接続関連の未コミット修正を保持した作業ツリーで確認。今回そのロジックは変更していない。
+
+検証ログ: `.validation/game-board/`（git対象外）。既存依存関係を使用し、依存関係の追加・再インストールは行っていない。
+
+| 検証 | 結果 |
+|---|---|
+| Server `npm test` | 55件成功 |
+| Protocol `npm test` | 53件成功 |
+| iPhone 17 Pro Max / iOS 26.5 | 単体63件・UI8件成功（ホームとアプリ情報の新名称確認を含む） |
+| 署名なしReleaseビルド | 成功。生成されたInfo.plistでも `Game Board` と既存Bundle IDを確認 |
+| Xcode / SDK | 26.6 / 26.5、プロジェクトのツールチェーン要件を満たす |
+| plist / HTMLのローカルリンク・名称 / diff | 成功 |
+
+### 確認できた未修正の不具合
+
+ソロの資源入力に上限検証がなく、`GameReducer.applyAdd` の加算もオーバーフローを検査しない。資源量0へ `9223372036854775807`（Int.max）を加算した後、さらに1を加算するとクラッシュする。現行Domainコードをそのままコンパイルした再現プログラムで終了コード -5 を確認。入力欄は `Int` へ変換し、`setDelta` はその値を保持するため、入力経路から到達可能。同様に上限近くの値で産出処理にも加算の確認が必要。再現プログラムとログは `.validation/game-board/overflow-check.swift` / `overflow-check.log`。
+
+### この確認の限界と提出前の残作業
+
+- 網羅的なコード監査・権利調査ではない。`Game Board` のストア名利用可否と商標は未確認。
+- 実機、iPadでの今回の再検証、署名付きArchive／TestFlight、GitHub上のアプリCIは未実施。
+- Apple Developer登録、公開する運営者・連絡先、ポリシー／サポート本文、アプリ内仮URL置換、審査担当者がマルチプレイを確認する方法、スクリーンショットとストア設定が残る。
+- 利用者がサーバーを用意する運用方針は確定。アプリ開発者が一般利用者向けサーバーを提供する前提ではない。
+
+---
+
 検証日: 2026-09-21 / 対象ブランチ: `codex/feature/server-registry-and-persistence`。
 ローカル実装と検証の記録です。App Store提出完了や承認を示すものではありません。
+
+## Pre-merge follow-up（2026-09-21）
+
+対象HEAD: `faf0d662c6607bf985f3dc3a4b6afb5fbd54853e`。以下は今回の追加修正です。後段の記録は前回実装時の検証です。
+
+- 保存済み `ServerResumeCredentials` と、作成用 `createRoomMode`、参加用 `joinSessionIDInput` / `joinCodeInput` を分離。アクティブなsessionID / joinCode / roomModeは外部から変更不可。
+- 接続開始時に要求内容を固定し、再接続要求は選択サーバーの保存済みメタデータとKeychainだけから作成。エラーによる削除は送信した再接続情報と現在の保存情報・トークンが一致する場合に限定。手動Create/Join失敗では以前の保存情報を削除しない。
+- Join成功応答から、実際に送信したSession ID / Join codeと返されたプレイヤー・モード・トークンを保存。Createは成功応答後に保存。
+- 個別Keychain削除が失敗した場合、メタデータとサーバープロファイルを保持し、再試行可能なエラーを表示。URL変更も削除成功まで反映しない。明示破棄・退出確認・認証失敗・旧形式移行でも削除結果を扱う。
+- Private→Friends成功時の古いトークン削除が失敗した場合、現在のFriendsゲームは継続し、以前のPrivateメタデータとトークンを組で保持。以後の状態受信時に保存を再試行する。再起動・再接続は保存に成功した情報を使う。
+- Debug / Release製品名、schemeの参照、テストホスト、単体テストのmodule importを更新。ソースフォルダ・target・scheme名は維持。
+- サーバー管理画面にも削除エラーを表示。フォーム変更後の保存情報保持をUIテストに追加。
+
+製品の実物のInfo.plistと実行ファイルを検証:
+
+| 項目 | 値 |
+|---|---|
+| Bundle ID | `hoshino.redplanetcompanion` |
+| Display name / Bundle name | `Red Planet Companion` |
+| Product / executable | `RedPlanetCompanion` |
+| .app | `RedPlanetCompanion.app` |
+
+今回のログとビルド生成物は `.validation/pre-merge/`（git対象外）。依存関係の追加・lockfile変更なし。以下のNode検証は既存依存関係を使用。
+
+```bash
+CI=true npm test -- --watchAll=false
+npm run build
+npm exec --no -- tsc --noEmit
+(cd server && npm test)
+(cd protocol && npm test)
+xcodebuild -version
+xcrun --sdk iphoneos --show-sdk-version
+bash ios/teraformingmars2/scripts/validate_release_toolchain.sh
+xcodebuild -project ios/teraformingmars2/teraformingmars2.xcodeproj \
+  -scheme teraformingmars2 \
+  -destination 'platform=iOS Simulator,id=CEF9180E-A626-458A-A90C-E077A888B010' \
+  -derivedDataPath .validation/pre-merge/DerivedData -parallel-testing-enabled NO test
+xcodebuild -project ios/teraformingmars2/teraformingmars2.xcodeproj \
+  -scheme teraformingmars2 \
+  -destination 'platform=iOS Simulator,id=84A4F401-8055-472E-888F-4A656A083BE4' \
+  -derivedDataPath .validation/pre-merge/iPadDerivedData -parallel-testing-enabled NO test
+xcodebuild -project ios/teraformingmars2/teraformingmars2.xcodeproj \
+  -scheme teraformingmars2 -configuration Release -destination 'generic/platform=iOS' \
+  -derivedDataPath .validation/pre-merge/ReleaseDerivedData CODE_SIGNING_ALLOWED=NO build
+plutil -lint ios/teraformingmars2/Info.plist ios/teraformingmars2/PrivacyInfo.xcprivacy
+git diff --check
+```
+
+| 検証 | 今回の結果 |
+|---|---|
+| Web tests / build / tsc | 3 suites / 36 tests成功、build成功、型チェック成功 |
+| Server | 55 tests成功 |
+| Protocol | 53 checks成功 |
+| iPhone 17 Pro Max / iOS 26.5 | 単体63 tests / UI8 tests成功 |
+| iPad Pro 11-inch (M5) / iOS 26.5 | 単体63 tests / UI8 tests成功 |
+| unsigned Release | BUILD SUCCEEDED、製品識別情報も確認 |
+| toolchain / plist / diff | Xcode 26.6 / SDK 26.5、すべて成功 |
+| Web `npm ci` | 未完了。自動承認レビューが実行前に拒否。依存関係変更・外部通信の明示承認待ち |
+| Server `npm ci` | 未実行。同じ承認待ち |
+| Protocol `npm ci` | 未実行。同じ承認待ち |
+
+iPhone最終テストの初回実行は、単体63件成功後にUI3件が `Test crashed with signal term.` で失敗しました（`iphone-final.log` / xcresultで確認）。再実行ではJoin code欄のキーボードフォーカス失敗と別アプリによる割り込みを確認しました。入力後のスクロールをテストに追加し、専用端末を作成しましたがiOS初期データ移行が停止したため停止しました。停止中だった既存iPhone 17 Pro Maxでは最終コードの単体63件・UI8件がすべて成功しました（`iphone-max.log`）。iPadも最終コードで単体63件・UI8件がすべて成功しました（`ipad-final.log`）。作成した専用端末2台は停止状態で残しています。
+
+既存CIの `pull_request` とmainへのpushトリガーを確認済み。GitHub Actionsの実行・commit・push・PR作成・mergeは今回実施していません。`npm ci` の3か所の成功が未確認のため、文書のDefinition of Doneを完全達成したとは判定していません。
+
+公開Privacy Policy URL、公開Support URL、審査用マルチプレイサーバー、実機検証、署名付きArchive / TestFlight、App Store Connect設定、必要なIP・コンテンツ権利確認は引き続きリリース前に必要です。App Privacyはユーザー運営／開発者運営サーバーの区別を維持し、収集なしとは一律に結論していません。追加のVoiceOver・Dynamic Type・テーマ別の手動チェックも実機検証に残ります。
 
 ## Implemented
 

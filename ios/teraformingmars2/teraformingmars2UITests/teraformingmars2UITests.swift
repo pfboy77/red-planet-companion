@@ -20,6 +20,7 @@ final class teraformingmars2UITests: XCTestCase {
         app.buttons["backScreenButton"].tap()
         app.buttons["aboutButton"].tap()
         XCTAssertTrue(app.staticTexts["appVersion"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.staticTexts["Game Board"].exists)
         XCTAssertTrue(app.links["privacyLink"].exists || app.buttons["privacyLink"].exists)
         XCTAssertTrue(app.links["supportLink"].exists || app.buttons["supportLink"].exists)
         app.swipeUp()
@@ -58,8 +59,34 @@ final class teraformingmars2UITests: XCTestCase {
     }
 
     func testAppLaunchesOnHome() {
+        XCTAssertTrue(app.staticTexts["Game Board"].waitForExistence(timeout: 2))
         XCTAssertTrue(app.buttons["startSoloButton"].waitForExistence(timeout: 2))
         XCTAssertFalse(app.buttons["nextScreenButton"].exists)
+    }
+
+    func testEditingConnectionFormPreservesSavedResume() {
+        app.terminate()
+        app.launchArguments = ["-UITesting", "-UITestingOfflineResume"]
+        app.launch()
+        XCTAssertTrue(app.buttons["resumeRoomButton"].exists)
+        let mode = app.segmentedControls.firstMatch
+        mode.buttons["プライベート"].tap()
+        // The saved Friends room must still be resumable without a Private token.
+        XCTAssertTrue(app.buttons["resumeRoomButton"].exists)
+        app.swipeUp()
+        let session = app.textFields["sessionIDField"]
+        session.tap()
+        session.typeText("invalid-session")
+        // On iPhone, move the next input above the software keyboard before tapping it.
+        app.scrollViews.firstMatch.swipeUp()
+        let code = app.textFields["joinCodeField"]
+        code.tap()
+        code.typeText("abc123")
+        XCTAssertEqual(code.value as? String, "ABC123")
+        app.terminate()
+        app.launchArguments = ["-UITesting", "-UITestingPreserveData"]
+        app.launch()
+        XCTAssertTrue(app.buttons["resumeRoomButton"].waitForExistence(timeout: 2))
     }
 
     func testSoloModeShowsResourcesAndTRUpdatesCanBeUndone() {

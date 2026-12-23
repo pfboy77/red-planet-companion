@@ -1,6 +1,33 @@
 import { createInitialGameState } from "./model";
 import { changeResource, resetGame, runProduction } from "./reducer";
 
+test("resource addition rejects unsafe integers without changing state", () => {
+  const state = createInitialGameState();
+  const resource = state.resources[0];
+  resource.amount = Number.MAX_SAFE_INTEGER - 1;
+  expect(changeResource(state, resource.id, 1)?.resources[0].amount).toBe(Number.MAX_SAFE_INTEGER);
+  for (const delta of [2, Infinity, NaN, 0.5]) {
+    expect(changeResource(state, resource.id, delta)).toBeNull();
+  }
+  expect(resource.amount).toBe(Number.MAX_SAFE_INTEGER - 1);
+});
+
+test("production rejects unsafe results atomically, including energy transfers", () => {
+  const state = createInitialGameState();
+  const heat = state.resources.find(resource => resource.isHeat)!;
+  const energy = state.resources.find(resource => resource.isEnergy)!;
+  heat.amount = Number.MAX_SAFE_INTEGER;
+  energy.amount = 1;
+  expect(runProduction(state)).toEqual(state);
+  heat.amount -= 1;
+  heat.production = 1;
+  expect(runProduction(state)).toEqual(state);
+  heat.production = 0;
+  expect(runProduction(state).resources.find(resource => resource.isHeat)?.amount).toBe(Number.MAX_SAFE_INTEGER);
+  state.resources[0].amount = Number.MAX_SAFE_INTEGER - 19;
+  expect(runProduction(state)).toEqual(state);
+});
+
 test("resource changes reject subtraction beyond the current amount", () => {
   const state = createInitialGameState();
   const steel = state.resources.find((resource) => resource.name === "Steel")!;

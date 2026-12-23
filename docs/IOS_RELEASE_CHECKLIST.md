@@ -1,6 +1,6 @@
 # iOS リリース・チェックリスト
 
-アプリ名は `Red Planet Companion`、Bundle IDは `hoshino.redplanetcompanion`。最低対応OSはiOS 17.0を維持します。提出用ビルドは、このプロジェクトのリリース条件として **Xcode 26以上・iOS 26 SDK以上** を必須とし、提出時点のApple要件も所有者が確認します。
+アプリ名は `Game Board`、Bundle IDは `hoshino.redplanetcompanion`。最低対応OSはiOS 17.0を維持します。提出用ビルドは、このプロジェクトのリリース条件として **Xcode 26以上・iOS 26 SDK以上** を必須とし、提出時点のApple要件も所有者が確認します。
 
 ## リリース阻害事項
 

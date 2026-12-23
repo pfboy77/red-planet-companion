@@ -1,6 +1,7 @@
 import React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import App from './App';
+import { createInitialGameState } from './game/model';
 import {
   CONNECTION_REPLACED_CLOSE_CODE,
   selectedServerIdKey,
@@ -79,6 +80,21 @@ test('TR changes participate in undo and redo', () => {
   fireEvent.click(screen.getByRole('button', { name: /Undo/ }));
   expect(screen.getByText('20')).toBeInTheDocument();
 
+  fireEvent.click(screen.getByRole('button', { name: /Redo/ }));
+  expect(screen.getByText('21')).toBeInTheDocument();
+});
+
+test('overflowing production preserves saved resources and redo history', () => {
+  const state = createInitialGameState();
+  state.resources[0].amount = Number.MAX_SAFE_INTEGER;
+  localStorage.setItem('gameState', JSON.stringify(state));
+  render(<App />);
+  fireEvent.click(screen.getByRole('button', { name: 'Increase TR' }));
+  fireEvent.click(screen.getByRole('button', { name: /Undo/ }));
+  fireEvent.click(screen.getByRole('button', { name: /Production/ }));
+  expect(JSON.parse(localStorage.getItem('gameState')!)).toEqual(state);
+  expect(screen.getByRole('button', { name: /Undo/ })).toBeDisabled();
+  expect(screen.getByRole('button', { name: /Redo/ })).toBeEnabled();
   fireEvent.click(screen.getByRole('button', { name: /Redo/ }));
   expect(screen.getByText('21')).toBeInTheDocument();
 });

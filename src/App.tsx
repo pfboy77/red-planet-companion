@@ -533,8 +533,9 @@ function App() {
 
   const handleProduction = () => {
     if (multiplayerActive) { multiplayerAction("runProduction", {}); return; }
-    saveState();
     const next = runProduction({ resources, tr });
+    if (next.resources === resources) return;
+    saveState();
     setResources(next.resources);
   };
 

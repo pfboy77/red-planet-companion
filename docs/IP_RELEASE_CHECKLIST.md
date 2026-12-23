@@ -2,7 +2,7 @@
 
 提出ごとに担当者が確認し、必要な証跡を保管します。本書は運用上のチェックリストです。
 
-- [ ] アプリ名は `Red Planet Companion` のままにする。
+- [ ] アプリ名は `Game Board` とする。App Store Connectでの名称利用可否と、配信地域での商標・類似名称を提出前に確認する。
 - [ ] Bundle IDは `hoshino.redplanetcompanion` とし、`terraformingmars`（旧綴り `teraformingmars` も含む）を含めない。
 - [ ] 公式ロゴ、箱絵、ボード画像、カード画像を使わない。
 - [ ] ルールブック本文をコピーしない。
