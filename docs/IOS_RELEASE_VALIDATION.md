@@ -207,3 +207,8 @@ git diff --check
 - サポート: https://pfboy77.github.io/red-planet-companion-support/
 - 上記の公開済みURLをアプリ内リンクへ設定。
 - 審査用サーバー、App Store Connect設定、実機・TestFlight等の残作業は未完了。ローカル動作確認用サーバーは審査用公開サーバーとは別。
+
+
+## 2026-12-23 最新版の再検証
+
+今回のiPhone/iPadテスト、サーバー56 tests、Protocol 61 checks、Releaseビルド、開発用署名付きArchive、6枚のスクリーンショット、配布用書き出しエラーとCI修正は [RELEASE_PREPARATION_2026-12-23.md](RELEASE_PREPARATION_2026-12-23.md) に記録しています。過去のテスト件数や未確認項目と区別してください。

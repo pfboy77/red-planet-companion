@@ -48,7 +48,12 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: protocol/package-lock.json
+          cache-dependency-path: |
+            protocol/package-lock.json
+            server/package-lock.json
+      - name: Install server dependencies used by protocol integration checks
+        run: npm ci
+        working-directory: server
       - run: npm ci
         working-directory: protocol
       - run: npm test

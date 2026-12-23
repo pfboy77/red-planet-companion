@@ -14,6 +14,33 @@ final class teraformingmars2UITests: XCTestCase {
         app.terminate()
     }
 
+    func testCaptureAppStoreScreenshots() {
+        app.terminate()
+        XCUIDevice.shared.orientation = .portrait
+        app.launchArguments = ["-UITesting", "-AppleInterfaceStyle", "Light"]
+        app.launch()
+        XCTAssertTrue(app.buttons["startSoloButton"].waitForExistence(timeout: 5))
+        captureStoreScreenshot(named: "01-home")
+
+        app.buttons["startSoloButton"].tap()
+        for _ in 0..<5 { app.buttons["Increase TR"].tap() }
+        app.buttons["Production phase"].tap()
+        XCTAssertTrue(app.staticTexts["MC 25"].waitForExistence(timeout: 3))
+        captureStoreScreenshot(named: "02-resources")
+
+        app.buttons["backScreenButton"].tap()
+        app.buttons["aboutButton"].tap()
+        XCTAssertTrue(app.staticTexts["appVersion"].waitForExistence(timeout: 3))
+        captureStoreScreenshot(named: "03-about")
+    }
+
+    private func captureStoreScreenshot(named name: String) {
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
     func testAboutPrivacySupportAndDeleteConfirmation() {
         app.buttons["startSoloButton"].tap()
         app.buttons["Increase TR"].tap()

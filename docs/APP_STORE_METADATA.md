@@ -7,11 +7,17 @@
 | アプリ名 | Board Keep |
 | Bundle ID | com.pfio.gameboard |
 | サブタイトル | ボードゲームの資源・TR管理 |
-| カテゴリ候補 | Games / Board |
+| カテゴリ | ユーティリティ（ユーザー指定、App Store Connect保存は未確認） |
 | 年齢区分 | 実際の内容に基づきApp Store Connectで回答 |
 | サポートURL | https://pfboy77.github.io/red-planet-companion-support/ |
 | プライバシーポリシーURL | https://pfboy77.github.io/red-planet-companion-support/privacy.html |
 | 著作権 | © 2026 PFIO |
+
+## 2026-12-24の登録状況
+
+バージョン1.0.0、サブタイトル、日本語説明、プロモーションテキスト、キーワード、著作権（2026 PFIO）、サポートURL、ポリシーURLをApp Store Connectへ保存済み。手動リリース・サインイン不要も保存済みです。
+
+配信地域はユーザー希望が日本のみ、価格は未決定。カテゴリと価格・地域は保存を確認できていません。スクリーンショットは1.0.0で撮影し、ユーザー承認後にiPhone6.3インチ・iPad13インチ各3枚を登録完了。[32項目の進捗](RELEASE_STATUS.md)を参照してください。
 
 ## 説明文（日本語）
 
@@ -21,7 +27,22 @@ Board Keep は、資源・産出量・Terraform Rating を記録するための�
 
 本アプリは非公式のゲーム補助ツールであり、権利者による承認・提携・後援を示すものではありません。
 
-キーワード候補: 資源管理、ボードゲーム、マルチプレイ、ゲーム記録、戦略
+キーワード入力案: 資源管理,ボードゲーム,マルチプレイ,ゲーム記録,戦略,産出量,TR
+
+## プロモーションテキスト案
+
+資源・産出量・TRを手軽に記録。ソロでの保存・復元やUndo/Redoに対応し、対応サーバーを使ったマルチプレイでは参加者の状況を共有できます。
+
+## 初回リリースの案内文
+
+Board Keepの初回リリースです。資源・産出量・TRの管理、ソロの保存・復元、Undo/Redo、対応サーバーでのマルチプレイに対応しています。
+
+## 提出時の参照先
+
+- 審査用の操作手順とサーバー要件: [APP_REVIEW_NOTES.md](APP_REVIEW_NOTES.md)
+- 今回の検証、Archive、撮影画像と残作業: [RELEASE_PREPARATION_2026-12-23.md](RELEASE_PREPARATION_2026-12-23.md)
+
+App Store Connectのアプリ名・サブタイトル・説明・キーワード・サポートURL・ポリシーURL・著作権へ転記してください。価格・配信地域・年齢区分・App Privacy・レビュー担当者情報は、所有者による確認・入力が必要です。
 
 ## App Review用メモ
 

@@ -2,6 +2,12 @@
 
 アプリ名は `Board Keep`、Bundle IDは `com.pfio.gameboard`。最低対応OSはiOS 17.0を維持します。提出用ビルドは、このプロジェクトのリリース条件として **Xcode 26以上・iOS 26 SDK以上** を必須とし、提出時点のApple要件も所有者が確認します。
 
+## 最新の準備状況
+
+[32項目の進捗（2026-12-24）](RELEASE_STATUS.md): 16/32完了。アプリ・App Store Connectのバージョンは1.0.0。
+
+[2026年12月23日の検証・撮影・Archiveと残作業](RELEASE_PREPARATION_2026-12-23.md)を参照してください。iPhone/iPadテストとReleaseビルドは成功。配布用IPAの書き出しはXcodeのアカウント認識・プロファイルにより未完了です。
+
 ## リリース阻害事項
 
 - [x] アプリ内リンクを公開済みのHTTPSページへ設定。プライバシー: https://pfboy77.github.io/red-planet-companion-support/privacy.html / サポート: https://pfboy77.github.io/red-planet-companion-support/
