@@ -1225,8 +1225,8 @@ struct ViewModelTests {
     @Test func shippingBundleUsesNeutralProductIdentity() {
         let bundle = Bundle.main
         #expect(bundle.bundleIdentifier == "com.pfio.gameboard")
-        #expect(bundle.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String == "Game Board")
-        #expect(bundle.object(forInfoDictionaryKey: "CFBundleName") as? String == "Game Board")
+        #expect(bundle.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String == "Board Keep")
+        #expect(bundle.object(forInfoDictionaryKey: "CFBundleName") as? String == "Board Keep")
         #expect(bundle.object(forInfoDictionaryKey: "CFBundleExecutable") as? String == "RedPlanetCompanion")
         #expect(bundle.bundleURL.lastPathComponent == "RedPlanetCompanion.app")
     }

@@ -12,7 +12,7 @@ struct HomeView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                Text("Game Board").font(.largeTitle.bold())
+                Text("Board Keep").font(.largeTitle.bold())
                 Button("アプリ情報", systemImage: "info.circle") { showingAbout = true }
                     .accessibilityLabel("アプリ情報、プライバシーとサポート")
                     .accessibilityIdentifier("aboutButton")
@@ -483,9 +483,9 @@ struct AboutView: View {
         NavigationStack {
             List {
                 Section("アプリ情報") {
-                    Text("Game Board")
+                    Text("Board Keep")
                     Text("バージョン \(AppInformation.version)").accessibilityIdentifier("appVersion")
-                    Text("Game Board は非公式のゲーム補助アプリです。本アプリは、関連するボードゲームの権利者による承認、提携、後援を受けたものではありません。")
+                    Text("Board Keep は非公式のゲーム補助アプリです。本アプリは、関連するボードゲームの権利者による承認、提携、後援を受けたものではありません。")
                 }
                 Section("プライバシーとサポート") {
                     Link("プライバシーポリシー", destination: AppInformation.PRIVACY_POLICY_URL)

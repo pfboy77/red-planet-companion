@@ -17,4 +17,4 @@ The home page links to the privacy policy and the contact email. `drafts/support
 
 ## App integration still pending
 
-The iOS app still displays **Game Board** and its privacy/support URL constants still use placeholder URLs. Align the app name with **Board Keep** and configure the public URLs above before release. Publishing the site does not change the app or App Store Connect settings.
+The iOS app display name is **Board Keep**. Its privacy/support URL constants still use placeholder URLs; configure the public URLs above before release. App Store Connect settings must be updated separately.

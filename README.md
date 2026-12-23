@@ -1,6 +1,6 @@
-# Red Planet Companion
+# Board Keep
 
-Red Planet Companion is a fan-made strategy board game companion with React/TypeScript and native SwiftUI clients.
+Board Keep is a fan-made strategy board game companion with React/TypeScript and native SwiftUI clients.
 
 ## Demo
 
@@ -8,7 +8,7 @@ Red Planet Companion is a fan-made strategy board game companion with React/Type
 
 ## Screenshot
 
-![Red Planet Companion screenshot](docs/images/screenshot.png)
+![Board Keep screenshot](docs/images/screenshot.png)
 
 ## Project Structure
 

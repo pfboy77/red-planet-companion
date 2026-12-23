@@ -1,6 +1,6 @@
 {
-  "short_name": "React App",
-  "name": "Create React App Sample",
+  "short_name": "Board Keep",
+  "name": "Board Keep",
   "icons": [
     {
       "src": "favicon.ico",

@@ -20,7 +20,7 @@ final class teraformingmars2UITests: XCTestCase {
         app.buttons["backScreenButton"].tap()
         app.buttons["aboutButton"].tap()
         XCTAssertTrue(app.staticTexts["appVersion"].waitForExistence(timeout: 2))
-        XCTAssertTrue(app.staticTexts["Game Board"].exists)
+        XCTAssertTrue(app.staticTexts["Board Keep"].exists)
         XCTAssertTrue(app.links["privacyLink"].exists || app.buttons["privacyLink"].exists)
         XCTAssertTrue(app.links["supportLink"].exists || app.buttons["supportLink"].exists)
         app.swipeUp()
@@ -59,7 +59,7 @@ final class teraformingmars2UITests: XCTestCase {
     }
 
     func testAppLaunchesOnHome() {
-        XCTAssertTrue(app.staticTexts["Game Board"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.staticTexts["Board Keep"].waitForExistence(timeout: 2))
         XCTAssertTrue(app.buttons["startSoloButton"].waitForExistence(timeout: 2))
         XCTAssertFalse(app.buttons["nextScreenButton"].exists)
     }
