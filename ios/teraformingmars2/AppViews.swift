@@ -423,7 +423,7 @@ struct ResourceCardView: View {
                 Button("＋") { viewModel.addResource(resourceNamed: resource.name, delta: viewModel.deltaValues[resource.id] ?? 0); viewModel.setDelta(uuid: resource.id, value: 0) }.accessibilityLabel("Add to \(resource.name)")
                 Button("−") { viewModel.subtractResource(resourceNamed: resource.name, delta: viewModel.deltaValues[resource.id] ?? 0); viewModel.setDelta(uuid: resource.id, value: 0) }.accessibilityLabel("Subtract from \(resource.name)")
             }.buttonStyle(.bordered).disabled(!viewModel.multiplayerControlsEnabled)
-            Stepper("産出: \(resource.production)", onIncrement: { viewModel.updateProduction(for: resource.name, production: resource.production + 1) }, onDecrement: { viewModel.updateProduction(for: resource.name, production: resource.production - 1) })
+            Stepper("産出: \(resource.production)", onIncrement: { if resource.production < Int.max { viewModel.updateProduction(for: resource.name, production: resource.production + 1) } }, onDecrement: { viewModel.updateProduction(for: resource.name, production: resource.production - 1) })
                 .disabled(!viewModel.multiplayerControlsEnabled)
         }.padding(compact ? 8 : 12).frame(maxWidth: .infinity, alignment: .leading).background(Color(.systemGray6)).clipShape(RoundedRectangle(cornerRadius: 10))
     }

@@ -76,10 +76,10 @@ const ResourceCard: React.FC<Props> = ({
         <button
           onClick={() =>
             updateProduction(
-              Math.min(resource.production + 1, 20)
+              resource.production + 1
             )
           }
-          disabled={disabled}
+          disabled={disabled || resource.production >= Number.MAX_SAFE_INTEGER}
           style={{ ...buttonStyle, marginLeft: 4 }}
         >
           ＋

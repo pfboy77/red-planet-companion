@@ -109,6 +109,19 @@ check(validators.server(sessionCreated),
       "sessionCreated returns the host resume token",
       validators.server.errors);
 
+for (const resourceId of ["MC", "Steel", "Titanium", "Plants", "Energy", "Heat"]) {
+  check(validators.client({ ...loadJSON(fixturesDirectory, "update-production.json"), resourceId, production: 1000 }),
+        `${resourceId} production has no gameplay upper limit`, validators.client.errors);
+}
+const highProductionGame = loadJSON(fixturesDirectory, "game-state.json");
+highProductionGame.resources.forEach(resource => { resource.production = 1000; });
+check(validators.game(highProductionGame), "saved games allow production above twenty", validators.game.errors);
+const highProductionSnapshot = structuredClone(stateSnapshot);
+highProductionSnapshot.sessionState.players.forEach(player => {
+  Object.values(player.resources).forEach(resource => { resource.production = 1000; });
+});
+check(validators.server(highProductionSnapshot), "snapshots allow production above twenty", validators.server.errors);
+
 const negativeMcProduction = {
   ...loadJSON(fixturesDirectory, "update-production.json"),
   resourceId: "MC",

@@ -246,3 +246,18 @@ test("duplicate actions are idempotent only for the same fingerprint and player"
   assert.equal(manager.mutate({ ...message, tr: 22 }, player.playerId).error.code, "DUPLICATE_ACTION");
   assert.equal(player.tr, 21);
 });
+
+
+test("production can exceed twenty for every resource", () => {
+  const manager = new SessionManager();
+  const { state, player } = createRoom(manager);
+  for (const resourceId of ["MC", "Steel", "Titanium", "Plants", "Energy", "Heat"]) {
+    for (const production of [21, 1000]) {
+      assert.equal(action(manager, state, player, "updateProduction", { resourceId, production }).error, undefined);
+      assert.equal(player.resources[resourceId].production, production);
+    }
+  }
+  assert.equal(action(manager, state, player, "runProduction").error, undefined);
+  assert.equal(player.resources.Steel.amount, 1000);
+  assert.equal(action(manager, state, player, "updateProduction", { resourceId: "Steel", production: Number.MAX_SAFE_INTEGER + 1 }).error.code, "INVALID_PRODUCTION");
+});

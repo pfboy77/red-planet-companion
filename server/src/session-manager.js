@@ -275,7 +275,7 @@ export class SessionManager {
     } else if (message.type === "updateProduction") {
       if (!RESOURCE_IDS.includes(message.resourceId)) return { error: error("INVALID_RESOURCE", "Resource ID is not valid") };
       const minimum = message.resourceId === "MC" ? -5 : 0;
-      if (!Number.isSafeInteger(message.production) || message.production < minimum || message.production > 20) {
+      if (!Number.isSafeInteger(message.production) || message.production < minimum) {
         return { error: error("INVALID_PRODUCTION", "Production is out of range") };
       }
       player.resources[message.resourceId].production = message.production;

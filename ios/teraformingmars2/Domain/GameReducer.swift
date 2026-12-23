@@ -88,7 +88,7 @@ func applyUpdateProduction(state: GameState, resourceName: String, newProduction
     var resources = state.resources
     guard let index = resources.firstIndex(where: { $0.name == resourceName }) else { return nil }
     let minProd = resources[index].isMegaCredit ? -5 : 0
-    let clamped = max(minProd, min(newProduction, 20))
+    let clamped = max(minProd, newProduction)
     resources[index].production = clamped
     return GameState(version: state.version, resources: resources, tr: state.tr)
 }

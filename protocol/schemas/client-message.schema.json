@@ -323,8 +323,7 @@
                         },
                         "production": {
                             "type": "integer",
-                            "minimum": -5,
-                            "maximum": 20
+                            "minimum": -5
                         }
                     }
                 },
@@ -557,8 +556,7 @@
                 },
                 "production": {
                     "type": "integer",
-                    "minimum": -5,
-                    "maximum": 20
+                    "minimum": -5
                 },
                 "tr": {
                     "type": "integer",

@@ -198,6 +198,16 @@ struct GameReducerTests {
         }
     }
 
+    @Test func productionHasNoGameplayUpperLimit() {
+        let state = createInitialState()
+        for resource in state.resources {
+            for production in [21, 1000, Int.max] {
+                let updated = applyUpdateProduction(state: state, resourceName: resource.name, newProduction: production)
+                #expect(updated?.resources.first { $0.name == resource.name }?.production == production)
+            }
+        }
+    }
+
     @Test func undoRedoCycle() {
         var state = createInitialState()
         var undoStack: [GameSnapshot] = []

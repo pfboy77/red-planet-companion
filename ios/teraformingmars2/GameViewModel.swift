@@ -604,9 +604,11 @@ final class GameViewModel {
         case let .changeProduction(name, delta):
             guard let resource = resources.first(where: { $0.name == name }) else { return nil }
             let minimum = resource.isMegaCredit ? -5 : 0
+            let (production, overflow) = resource.production.addingReportingOverflow(delta)
+            guard !overflow else { return nil }
             return [
                 "resourceId": name,
-                "production": max(minimum, min(resource.production + delta, 20)),
+                "production": max(minimum, production),
             ]
         case let .changeTR(delta):
             return ["tr": max(0, min(tr + delta, 100))]
@@ -925,7 +927,7 @@ final class GameViewModel {
     func resetGame() { if gameMode == .multiplayer { sendAction(.reset); return }; saveState(); localGameState = applyReset(state: localGameState); savePersistentState() }
     func updateProduction(for name: String, production: Int) {
         guard let resource = resources.first(where: { $0.name == name }) else { return }
-        let clamped = max(resource.isMegaCredit ? -5 : 0, min(production, 20)); guard clamped != resource.production else { return }
+        let clamped = max(resource.isMegaCredit ? -5 : 0, production); guard clamped != resource.production else { return }
         if gameMode == .multiplayer { sendAction(.changeProduction(name: name, delta: clamped - resource.production)); return }
         if let state = applyUpdateProduction(state: localGameState, resourceName: name, newProduction: clamped) { saveState(); localGameState = state; savePersistentState() }
     }
